@@ -1,0 +1,451 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- Camera Preview - Full Height, 9:16 Vertical Ratio -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/previewView"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        app:scaleType="fillCenter"
+        app:layout_constraintDimensionRatio="9:16"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Face Detection Overlay - Bound strictly to 9:16 box -->
+    <com.example.procamera.FaceOverlayView
+        android:id="@+id/faceOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
+
+    <!-- Guidelines Overlay - Bound strictly to 9:16 box -->
+    <com.example.procamera.GuidelinesOverlayView
+        android:id="@+id/guidelinesOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
+
+    <!-- Stabilization Button - Top Right of Preview -->
+    <Button
+        android:id="@+id/btnStab"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="80dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/ic_stab_off"
+        android:backgroundTint="#FFFFFF"
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
+
+    <!-- Guidelines Dropdown Panel -->
+    <LinearLayout
+        android:id="@+id/guidelinesPanel"
+        android:layout_width="280dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#EE000000"
+        android:padding="12dp"
+        android:visibility="gone"
+        android:layout_marginTop="80dp"
+        android:layout_marginStart="8dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="GRID OVERLAYS"
+            android:textColor="#FF5722"
+            android:textSize="11sp"
+            android:layout_marginBottom="8dp"/>
+
+        <RadioGroup
+            android:id="@+id/radioGroupGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/radioNone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="None"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"
+                android:checked="true"/>
+
+            <RadioButton
+                android:id="@+id/radioRuleOfThirds"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Rule of Thirds"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"/>
+
+            <RadioButton
+                android:id="@+id/radioDiagonalPhi"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Diagonal Phi Grid"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"/>
+
+            <RadioButton
+                android:id="@+id/radioGoldenTriangle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Golden Triangle Grid"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"/>
+
+            <RadioButton
+                android:id="@+id/radioPhiGrid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Phi Grid"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"/>
+
+            <RadioButton
+                android:id="@+id/radioFibonacci"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Fibonacci Spiral"
+                android:textColor="#FFFFFF"
+                android:buttonTint="#FF5722"/>
+
+        </RadioGroup>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#333333"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"/>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="OTHER OPTIONS"
+            android:textColor="#FF5722"
+            android:textSize="11sp"
+            android:layout_marginBottom="8dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Straighten"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"/>
+
+            <Switch
+                android:id="@+id/switchStraighten"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:thumbTint="#FF5722"
+                android:trackTint="#333333"/>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Center Mark"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"/>
+
+            <Switch
+                android:id="@+id/switchCenterMark"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:thumbTint="#FF5722"
+                android:trackTint="#333333"/>
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Top Status Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="12dp"
+        android:layout_marginTop="24dp"
+        android:background="#88000000"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="1080p 30"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"/>
+
+        <TextView
+            android:id="@+id/tvTimer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="00:00"
+            android:textColor="#FF0000"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="invisible"/>
+
+    </LinearLayout>
+
+    <!-- Exposure Slider -->
+    <LinearLayout
+        android:id="@+id/controlsPanel"
+        android:layout_width="100dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#88000000"
+        android:padding="8dp"
+        android:gravity="center_horizontal"
+        android:layout_marginEnd="8dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="EXP"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"/>
+
+        <SeekBar
+            android:id="@+id/seekExposure"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progress="50"
+            android:rotation="270"
+            android:layout_marginTop="40dp"
+            android:layout_marginBottom="40dp"/>
+
+    </LinearLayout>
+
+    <!-- Resolution Selector Bar -->
+    <HorizontalScrollView
+        android:id="@+id/fpsScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="160dp"
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:id="@+id/llModes"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="8dp"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn1080p30"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#FF5722"
+                android:text="1080p 30"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+            <Button
+                android:id="@+id/btn1080p24"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#333333"
+                android:text="1080p 24"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+            <Button
+                android:id="@+id/btn1080p60"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#333333"
+                android:text="1080p 60"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+            <Button
+                android:id="@+id/btn720p30"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#333333"
+                android:text="720p 30"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+            <Button
+                android:id="@+id/btn720p60"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#333333"
+                android:text="720p 60"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+            <Button
+                android:id="@+id/btn720p120"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:backgroundTint="#333333"
+                android:text="720p 120"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"/>
+
+        </LinearLayout>
+
+    </HorizontalScrollView>
+
+    <!-- Zoom Jump Buttons -->
+    <LinearLayout
+        android:id="@+id/zoomButtons"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp"
+        android:background="#88000000"
+        android:padding="6dp"
+        android:gravity="center"
+        app:layout_constraintBottom_toTopOf="@id/bottomControls"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <Button
+            android:id="@+id/btnZoom1"
+            android:layout_width="60dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#FF5722"
+            android:text="1×"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"/>
+
+        <Button
+            android:id="@+id/btnZoom2"
+            android:layout_width="60dp"
+            android:layout_height="36dp"
+            android:backgroundTint="#333333"
+            android:text="2×"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"/>
+
+    </LinearLayout>
+
+    <!-- Bottom Navigation Bar -->
+    <LinearLayout
+        android:id="@+id/bottomControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="30dp"
+        android:padding="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <Button
+            android:id="@+id/btnGuidelines"
+            android:layout_width="55dp"
+            android:layout_height="55dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#333333"
+            android:text="GRID"
+            android:textColor="#FFFFFF"
+            android:textSize="9sp"/>
+
+        <Button
+            android:id="@+id/btnFlash"
+            android:layout_width="55dp"
+            android:layout_height="55dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#333333"
+            android:text="⚡"
+            android:textSize="20sp"/>
+
+        <Button
+            android:id="@+id/btnWB"
+            android:layout_width="55dp"
+            android:layout_height="55dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#333333"
+            android:text="WB"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"/>
+
+        <Button
+            android:id="@+id/btnRecord"
+            android:layout_width="75dp"
+            android:layout_height="75dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#FF0000"
+            android:text="REC"
+            android:textColor="#FFFFFF"/>
+
+        <Button
+            android:id="@+id/btnFocus"
+            android:layout_width="55dp"
+            android:layout_height="55dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="#333333"
+            android:text="AF"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"/>
+
+        <Button
+            android:id="@+id/btnFlip"
+            android:layout_width="55dp"
+            android:layout_height="55dp"
+            android:backgroundTint="#333333"
+            android:text="🔄"
+            android:textSize="20sp"/>
+
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

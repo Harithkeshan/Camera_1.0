@@ -1,0 +1,764 @@
+package com.example.procamera;
+
+import android.Manifest;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.hardware.camera2.CaptureRequest;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.widget.Button;
+import android.widget.PopupMenu;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.camera2.interop.Camera2Interop;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
+import androidx.camera.core.CameraControl;
+import androidx.camera.core.CameraInfo;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.ExposureState;
+import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.MeteringPointFactory;
+import androidx.camera.core.Preview;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.video.Quality;
+import androidx.camera.video.QualitySelector;
+import androidx.camera.video.Recorder;
+import androidx.camera.video.Recording;
+import androidx.camera.video.VideoCapture;
+import androidx.camera.video.VideoRecordEvent;
+import androidx.camera.view.PreviewView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.face.FaceDetector;
+import com.google.mlkit.vision.face.FaceDetectorOptions;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends AppCompatActivity {
+
+    private PreviewView previewView;
+    private FaceOverlayView faceOverlay;
+    private Button btnRecord, btnWB, btnFocus, btnFlash, btnFlip, btnStab;
+    private Button btn1080p30, btn1080p24, btn1080p60, btn720p30, btn720p60, btn720p120;
+    private TextView tvStatus, tvTimer;
+    private SeekBar seekExposure;
+    private VideoCapture<Recorder> videoCapture;
+    private Recording recording = null;
+    private CameraControl cameraControl;
+    private CameraInfo cameraInfo;
+
+    private FaceDetector faceDetector;
+    private ExecutorService cameraExecutor;
+    private int frameSkipCounter = 0;
+
+    private boolean manualFocusActive = false;
+    private GuidelinesOverlayView guidelinesOverlay;
+    private android.widget.LinearLayout guidelinesPanel;
+    private Button btnGuidelines;
+    private android.widget.RadioGroup radioGroupGrid;
+    private android.widget.Switch switchStraighten;
+    private android.widget.Switch switchCenterMark;
+    private boolean guidelinesPanelVisible = false;
+
+    private android.hardware.SensorManager sensorManager;
+    private android.hardware.Sensor accelerometer;
+    private android.hardware.SensorEventListener sensorListener;
+
+    private float currentZoom = 1.0f;
+    private Button btnZoom1, btnZoom2;
+
+    private java.util.List<android.net.Uri> recordedClips = new java.util.ArrayList<>();
+    private boolean isMerging = false;
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private int secondsElapsed = 0;
+    private Runnable timerRunnable;
+
+    private boolean autoFocus = true;
+    private boolean flashOn = false;
+    private boolean isFrontCamera = false;
+    private int wbMode = 0;
+    private final String[] wbModes = {"AUTO", "SUNNY", "CLOUDY", "INDOOR"};
+
+    public enum StabilizationMode { OFF, STEADY, ULTRA }
+    private StabilizationMode currentStabMode = StabilizationMode.OFF;
+
+    private int currentMode = 0;
+
+    private static final int PERMISSION_REQUEST_CODE = 100;
+    private static final String[] REQUIRED_PERMISSIONS = {
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        previewView  = findViewById(R.id.previewView);
+        faceOverlay  = findViewById(R.id.faceOverlay);
+        btnRecord    = findViewById(R.id.btnRecord);
+        btnWB        = findViewById(R.id.btnWB);
+        btnFocus     = findViewById(R.id.btnFocus);
+        btnFlash     = findViewById(R.id.btnFlash);
+        btnFlip      = findViewById(R.id.btnFlip);
+        btnStab      = findViewById(R.id.btnStab);
+        tvStatus     = findViewById(R.id.tvStatus);
+        tvTimer      = findViewById(R.id.tvTimer);
+        seekExposure = findViewById(R.id.seekExposure);
+        btnZoom1     = findViewById(R.id.btnZoom1);
+        btnZoom2     = findViewById(R.id.btnZoom2);
+
+        guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
+        guidelinesPanel   = findViewById(R.id.guidelinesPanel);
+        btnGuidelines     = findViewById(R.id.btnGuidelines);
+        radioGroupGrid    = findViewById(R.id.radioGroupGrid);
+        switchStraighten  = findViewById(R.id.switchStraighten);
+        switchCenterMark  = findViewById(R.id.switchCenterMark);
+
+        btn1080p30  = findViewById(R.id.btn1080p30);
+        btn1080p24  = findViewById(R.id.btn1080p24);
+        btn1080p60  = findViewById(R.id.btn1080p60);
+        btn720p30   = findViewById(R.id.btn720p30);
+        btn720p60   = findViewById(R.id.btn720p60);
+        btn720p120  = findViewById(R.id.btn720p120);
+
+        FaceDetectorOptions options = new FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                .setMinFaceSize(0.15f)
+                .build();
+        faceDetector = FaceDetection.getClient(options);
+        cameraExecutor = Executors.newSingleThreadExecutor();
+
+        if (allPermissionsGranted()) {
+            startCamera();
+        } else {
+            ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE);
+        }
+
+        btnGuidelines.setOnClickListener(v -> {
+            guidelinesPanelVisible = !guidelinesPanelVisible;
+            guidelinesPanel.setVisibility(guidelinesPanelVisible ? android.view.View.VISIBLE : android.view.View.GONE);
+            btnGuidelines.setBackgroundTintList(ContextCompat.getColorStateList(this,
+                            guidelinesPanelVisible ? android.R.color.holo_orange_dark : android.R.color.darker_gray));
+        });
+
+        radioGroupGrid.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.radioNone) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
+            else if (checkedId == R.id.radioRuleOfThirds) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
+            else if (checkedId == R.id.radioDiagonalPhi) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.DIAGONAL_PHI);
+            else if (checkedId == R.id.radioGoldenTriangle) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE);
+            else if (checkedId == R.id.radioPhiGrid) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.PHI_GRID);
+            else if (checkedId == R.id.radioFibonacci) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL);
+        });
+
+        switchStraighten.setOnCheckedChangeListener((btn, isChecked) -> {
+            guidelinesOverlay.setShowStraighten(isChecked);
+            if (isChecked) startSensorListening();
+            else stopSensorListening();
+        });
+
+        switchCenterMark.setOnCheckedChangeListener((btn, isChecked) -> guidelinesOverlay.setShowCenterMark(isChecked));
+
+        btnStab.setOnClickListener(this::showStabilizationMenu);
+
+        btnZoom1.setOnClickListener(v  -> smoothZoomTo(1.0f));
+        btnZoom2.setOnClickListener(v  -> smoothZoomTo(2.0f));
+        btn1080p30.setOnClickListener(v -> setMode(0));
+        btn1080p24.setOnClickListener(v -> setMode(1));
+        btn1080p60.setOnClickListener(v -> setMode(2));
+        btn720p30.setOnClickListener(v  -> setMode(3));
+        btn720p60.setOnClickListener(v  -> setMode(4));
+        btn720p120.setOnClickListener(v -> setMode(5));
+
+        btnRecord.setOnClickListener(v -> {
+            if (recording != null) stopRecording();
+            else startRecording();
+        });
+
+        btnWB.setOnClickListener(v -> {
+            wbMode = (wbMode + 1) % wbModes.length;
+            btnWB.setText(wbModes[wbMode]);
+            tvStatus.setText("WB: " + wbModes[wbMode]);
+            startCamera();
+        });
+
+        btnFlash.setOnClickListener(v -> {
+            flashOn = !flashOn;
+            if (cameraControl != null) cameraControl.enableTorch(flashOn);
+            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this,
+                    flashOn ? android.R.color.holo_orange_light : android.R.color.darker_gray));
+            tvStatus.setText("Flash: " + (flashOn ? "ON" : "OFF"));
+        });
+
+        btnFlip.setOnClickListener(v -> {
+            isFrontCamera = !isFrontCamera;
+            flashOn = false;
+            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+            if (recording != null) {
+                recording.stop();
+                recording = null;
+                tvStatus.setText("Switching camera...");
+                timerHandler.postDelayed(() -> {
+                    startCamera();
+                    timerHandler.postDelayed(() -> startRecording(), 800);
+                }, 300);
+            } else {
+                startCamera();
+                tvStatus.setText(isFrontCamera ? "Front Camera" : "Back Camera");
+            }
+        });
+
+        btnFocus.setOnClickListener(v -> {
+            autoFocus = !autoFocus;
+            if (autoFocus) {
+                btnFocus.setText("AF");
+                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+                tvStatus.setText("Auto Focus ON");
+                if (cameraControl != null) cameraControl.cancelFocusAndMetering();
+            } else {
+                btnFocus.setText("MF");
+                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+                tvStatus.setText("Focus Locked");
+            }
+        });
+
+        android.view.ScaleGestureDetector scaleGestureDetector = new android.view.ScaleGestureDetector(this,
+                        new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                            @Override
+                            public boolean onScale(android.view.ScaleGestureDetector detector) {
+                                if (cameraInfo == null) return true;
+                                float minZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMinZoomRatio() : 1f;
+                                float maxZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMaxZoomRatio() : 8f;
+                                currentZoom = currentZoom * detector.getScaleFactor();
+                                currentZoom = Math.max(minZoom, Math.min(currentZoom, maxZoom));
+                                cameraControl.setZoomRatio(currentZoom);
+                                updateZoomButtons(currentZoom);
+                                tvStatus.setText("Zoom: " + String.format("%.1f", currentZoom) + "x");
+                                return true;
+                            }
+                        });
+
+        previewView.setOnTouchListener((v, event) -> {
+            scaleGestureDetector.onTouchEvent(event);
+            if (event.getPointerCount() == 1) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) v.setTag(System.currentTimeMillis());
+                else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    long touchDuration = System.currentTimeMillis() - (long) v.getTag();
+                    if (touchDuration >= 500) {
+                        lockFocusAt(event.getX(), event.getY());
+                        tvStatus.setText("Focus Locked!");
+                        Toast.makeText(this, "Focus Locked!", Toast.LENGTH_SHORT).show();
+                    } else if (!scaleGestureDetector.isInProgress()) {
+                        manualFocusActive = true;
+                        tapToFocus(event.getX(), event.getY());
+                        tvStatus.setText("Focusing...");
+                        timerHandler.postDelayed(() -> manualFocusActive = false, 3000);
+                    }
+                }
+            }
+            return true;
+        });
+
+        seekExposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (cameraControl != null && cameraInfo != null) {
+                    ExposureState exposureState = cameraInfo.getExposureState();
+                    if (exposureState.isExposureCompensationSupported()) {
+                        int lower = exposureState.getExposureCompensationRange().getLower();
+                        int upper = exposureState.getExposureCompensationRange().getUpper();
+                        int exposureValue = lower + (int)(progress / 100.0 * (upper - lower));
+                        cameraControl.setExposureCompensationIndex(exposureValue);
+                        tvStatus.setText("EXP: " + exposureValue);
+                    }
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+
+    private void showStabilizationMenu(android.view.View v) {
+        PopupMenu popup = new PopupMenu(this, v);
+        popup.getMenuInflater().inflate(R.menu.menu_stabilization, popup.getMenu());
+        popup.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.stab_off) updateStabMode(StabilizationMode.OFF);
+            else if (id == R.id.stab_steady) updateStabMode(StabilizationMode.STEADY);
+            else if (id == R.id.stab_ultra) updateStabMode(StabilizationMode.ULTRA);
+            return true;
+        });
+        popup.show();
+    }
+
+    private void updateStabMode(StabilizationMode mode) {
+        currentStabMode = mode;
+        int iconRes = R.drawable.ic_stab_off;
+        String label = "OFF";
+        
+        if (mode == StabilizationMode.STEADY) {
+            iconRes = R.drawable.ic_stab_steady;
+            label = "Steady";
+        } else if (mode == StabilizationMode.ULTRA) {
+            iconRes = R.drawable.ic_stab_ultra;
+            label = "Ultra Steady";
+        }
+        
+        btnStab.setBackgroundResource(iconRes);
+        Toast.makeText(this, "Stabilization: " + label, Toast.LENGTH_SHORT).show();
+        startCamera(); // Re-bind camera to apply stabilization settings
+    }
+
+    private void lockFocusAt(float x, float y) {
+        if (cameraControl == null) return;
+        autoFocus = false;
+        btnFocus.setText("MF");
+        btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+        MeteringPointFactory factory = previewView.getMeteringPointFactory();
+        MeteringPoint point = factory.createPoint(x, y);
+        FocusMeteringAction action = new FocusMeteringAction.Builder(point).disableAutoCancel().build();
+        cameraControl.startFocusAndMetering(action);
+    }
+
+    private void smoothZoomTo(float targetZoom) {
+        if (cameraControl == null) return;
+        currentZoom = targetZoom;
+        android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(
+                        cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getZoomRatio() : 1f, targetZoom);
+        animator.setDuration(300);
+        animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        animator.addUpdateListener(animation -> {
+            float zoom = (float) animation.getAnimatedValue();
+            if (cameraControl != null) cameraControl.setZoomRatio(zoom);
+        });
+        animator.start();
+        updateZoomButtons(targetZoom);
+        tvStatus.setText("Zoom: " + targetZoom + "x");
+    }
+
+    private void updateZoomButtons(float zoom) {
+        runOnUiThread(() -> {
+            btnZoom1.setBackgroundTintList(ContextCompat.getColorStateList(this, zoom > 0.6f && zoom < 1.5f ? android.R.color.holo_orange_dark : android.R.color.darker_gray));
+            btnZoom2.setBackgroundTintList(ContextCompat.getColorStateList(this, zoom >= 1.5f ? android.R.color.holo_orange_dark : android.R.color.darker_gray));
+        });
+    }
+
+    private void startSensorListening() {
+        sensorManager = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensorManager == null) return;
+        accelerometer = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (accelerometer == null) return;
+        sensorListener = new android.hardware.SensorEventListener() {
+            @Override
+            public void onSensorChanged(android.hardware.SensorEvent event) {
+                float ax = event.values[0], ay = event.values[1];
+                double angle = Math.toDegrees(Math.atan2(-ax, ay));
+                float tilt = 0;
+                if (angle >= -45 && angle < 45) tilt = (float) angle;
+                else if (angle >= 45 && angle < 135) tilt = (float) (angle - 90);
+                else if (angle >= -135 && angle < -45) tilt = (float) (angle + 90);
+                else tilt = (float) (angle >= 135 ? angle - 180 : angle + 180);
+                guidelinesOverlay.setTiltAngle(tilt);
+            }
+            @Override public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+        };
+        sensorManager.registerListener(sensorListener, accelerometer, android.hardware.SensorManager.SENSOR_DELAY_UI);
+    }
+
+    private void stopSensorListening() {
+        if (sensorManager != null && sensorListener != null) sensorManager.unregisterListener(sensorListener);
+    }
+
+    private void setMode(int mode) {
+        if (recording != null) {
+            Toast.makeText(this, "Stop recording first!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        currentMode = mode;
+        updateModeButtons();
+        startCamera();
+        String[] modeNames = {"1080p 30", "1080p 24", "1080p 60", "720p 30", "720p 60", "720p 120"};
+        tvStatus.setText(modeNames[mode]);
+    }
+
+    private void updateModeButtons() {
+        int grey = android.R.color.darker_gray, active = android.R.color.holo_orange_dark;
+        btn1080p30.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 0 ? active : grey));
+        btn1080p24.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 1 ? active : grey));
+        btn1080p60.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 2 ? active : grey));
+        btn720p30.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 3 ? active : grey));
+        btn720p60.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 4 ? active : grey));
+        btn720p120.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 5 ? active : grey));
+    }
+
+    private Quality getQuality() {
+        return currentMode < 3 ? Quality.FHD : Quality.HD;
+    }
+
+    private int getFPS() {
+        switch (currentMode) {
+            case 1: return 24;
+            case 2: case 4: return 60;
+            case 5: return 120;
+            default: return 30;
+        }
+    }
+
+    @OptIn(markerClass = {ExperimentalCamera2Interop.class, androidx.camera.core.ExperimentalGetImage.class})
+    private void startCamera() {
+        ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(this);
+        cameraProviderFuture.addListener(() -> {
+            try {
+                ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
+                
+                // PREVIEW SETUP
+                Preview.Builder previewBuilder = new Preview.Builder();
+                Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
+                applyStabilizationToExtender(previewExtender);
+                
+                previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
+                previewExtender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
+                previewExtender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
+
+                Preview preview = previewBuilder.build();
+                preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+                // VIDEO SETUP
+                int fps = getFPS();
+                Recorder.Builder recorderBuilder = new Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(getQuality()))
+                        .setTargetVideoEncodingBitRate(fps > 60 ? 30_000_000 : 50_000_000);
+                
+                androidx.camera.video.VideoCapture.Builder<Recorder> videoCaptureBuilder = new androidx.camera.video.VideoCapture.Builder<>(recorderBuilder.build());
+                Camera2Interop.Extender<androidx.camera.video.VideoCapture<Recorder>> videoExtender = new Camera2Interop.Extender<>(videoCaptureBuilder);
+                applyStabilizationToExtender(videoExtender); // ENSURE STABILIZATION ON RECORDER
+                
+                android.util.Range<Integer> fpsRange = fps > 60 ? new android.util.Range<>(30, fps) : new android.util.Range<>(fps, fps);
+                videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
+                
+                videoCapture = videoCaptureBuilder.build();
+
+                // ANALYSIS SETUP
+                ImageAnalysis imageAnalysis = new ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
+                imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
+                    frameSkipCounter++;
+                    if (frameSkipCounter % 5 != 0) { imageProxy.close(); return; }
+                    android.media.Image mediaImage = imageProxy.getImage();
+                    if (mediaImage != null) {
+                        InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
+                        faceDetector.process(image).addOnSuccessListener(faces -> {
+                                    faceOverlay.setFaces(faces, imageProxy.getWidth(), imageProxy.getHeight(), isFrontCamera);
+                                    if (!faces.isEmpty() && autoFocus && cameraControl != null && !manualFocusActive) {
+                                        Face firstFace = faces.get(0);
+                                        android.graphics.Rect bounds = firstFace.getBoundingBox();
+                                        tapToFocus(bounds.centerX() / (float) imageProxy.getWidth() * previewView.getWidth(), bounds.centerY() / (float) imageProxy.getHeight() * previewView.getHeight());
+                                    }
+                                }).addOnFailureListener(e -> faceOverlay.clearFaces()).addOnCompleteListener(task -> imageProxy.close());
+                    } else imageProxy.close();
+                });
+
+                CameraSelector cameraSelector = isFrontCamera ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
+                cameraProvider.unbindAll();
+                var camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, videoCapture, imageAnalysis);
+                cameraControl = camera.getCameraControl();
+                cameraInfo = camera.getCameraInfo();
+                cameraControl.enableTorch(flashOn);
+
+            } catch (Exception e) {
+                e.printStackTrace();
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "High FPS not supported (Heat Warning)", Toast.LENGTH_LONG).show();
+                    setMode(0);
+                });
+            }
+        }, ContextCompat.getMainExecutor(this));
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void applyStabilizationToExtender(Camera2Interop.Extender<?> extender) {
+        if (currentStabMode == StabilizationMode.STEADY) {
+            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+        } else if (currentStabMode == StabilizationMode.ULTRA) {
+            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY);
+        } else {
+            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+        }
+    }
+
+    private int getWBMode(int mode) {
+        switch (mode) {
+            case 1: return CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT;
+            case 2: return CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT;
+            case 3: return CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT;
+            default: return CaptureRequest.CONTROL_AWB_MODE_AUTO;
+        }
+    }
+
+    private void tapToFocus(float x, float y) {
+        if (cameraControl == null) return;
+        MeteringPointFactory factory = previewView.getMeteringPointFactory();
+        MeteringPoint point = factory.createPoint(x, y);
+        FocusMeteringAction action = new FocusMeteringAction.Builder(point).build();
+        cameraControl.startFocusAndMetering(action);
+    }
+
+    private void startRecording() {
+        String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        String fileName = "clip_" + recordedClips.size() + "_" + timestamp + ".mp4";
+        java.io.File tempFile = new java.io.File(getExternalFilesDir(null), fileName);
+        androidx.camera.video.FileOutputOptions fileOutputOptions = new androidx.camera.video.FileOutputOptions.Builder(tempFile).build();
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        recording = videoCapture.getOutput().prepareRecording(this, fileOutputOptions).withAudioEnabled().start(ContextCompat.getMainExecutor(this), videoRecordEvent -> {
+                    if (videoRecordEvent instanceof VideoRecordEvent.Start) {
+                        btnRecord.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_red_dark));
+                        btnRecord.setText("STOP");
+                        tvStatus.setText("● Recording...");
+                        if (recordedClips.isEmpty()) startTimer();
+                    } else if (videoRecordEvent instanceof VideoRecordEvent.Finalize) {
+                        VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) videoRecordEvent;
+                        if (!finalizeEvent.hasError()) recordedClips.add(android.net.Uri.fromFile(tempFile));
+                        recording = null;
+                    }
+                });
+    }
+
+    private void stopRecording() {
+        if (recording != null) {
+            recording.stop();
+            recording = null;
+            tvStatus.setText("Saving...");
+            stopTimer();
+            btnRecord.setText("REC");
+            btnRecord.setBackgroundTintList(
+                    ContextCompat.getColorStateList(this, android.R.color.holo_red_light));
+            timerHandler.postDelayed(() -> {
+                if (recordedClips.size() == 1) saveSingleClip(recordedClips.get(0));
+                else if (recordedClips.size() > 1) mergeClips();
+            }, 800);
+        }
+    }
+
+    private void saveSingleClip(android.net.Uri clipUri) {
+        new Thread(() -> {
+            try {
+                String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + timestamp + ".mp4");
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                android.net.Uri newUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                if (newUri != null) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(clipUri.getPath());
+                         java.io.OutputStream out = getContentResolver().openOutputStream(newUri)) {
+                        byte[] buf = new byte[8192];
+                        int len;
+                        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                    }
+                    new java.io.File(clipUri.getPath()).delete();
+                }
+                recordedClips.clear();
+                runOnUiThread(() -> {
+                    tvStatus.setText("Saved to Gallery!");
+                    Toast.makeText(this, "Video saved to Gallery!", Toast.LENGTH_SHORT).show();
+                    
+                    int fps = getFPS();
+                    if (fps >= 60) {
+                        Intent intent = new Intent(this, VideoPlayerActivity.class);
+                        intent.putExtra("videoUri", newUri.toString());
+                        intent.putExtra("captureFps", fps);
+                        startActivity(intent);
+                    }
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+                recordedClips.clear();
+                runOnUiThread(() -> tvStatus.setText("Ready"));
+            }
+        }).start();
+    }
+
+    private void mergeClips() {
+        isMerging = true;
+        tvStatus.setText("Merging clips...");
+        new Thread(() -> {
+            try {
+                String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String outputPath = getExternalFilesDir(null) + "/VID_" + timestamp + ".mp4";
+                android.media.MediaMuxer muxer = new android.media.MediaMuxer(outputPath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                int videoTrackIndex = -1, audioTrackIndex = -1;
+                long videoTimeOffset = 0, audioTimeOffset = 0;
+                boolean muxerStarted = false;
+                for (android.net.Uri clipUri : recordedClips) {
+                    String clipPath = clipUri.getPath();
+                    if (clipPath == null) continue;
+                    android.media.MediaExtractor extractor = new android.media.MediaExtractor();
+                    extractor.setDataSource(clipPath);
+                    int clipVideoTrack = -1, clipAudioTrack = -1;
+                    int localVideoTrack = -1, localAudioTrack = -1;
+                    for (int i = 0; i < extractor.getTrackCount(); i++) {
+                        android.media.MediaFormat format = extractor.getTrackFormat(i);
+                        String mime = format.getString(android.media.MediaFormat.KEY_MIME);
+                        if (mime != null && mime.startsWith("video/")) {
+                            clipVideoTrack = i;
+                            if (videoTrackIndex == -1) videoTrackIndex = muxer.addTrack(format);
+                            localVideoTrack = videoTrackIndex;
+                        } else if (mime != null && mime.startsWith("audio/")) {
+                            clipAudioTrack = i;
+                            if (audioTrackIndex == -1) audioTrackIndex = muxer.addTrack(format);
+                            localAudioTrack = audioTrackIndex;
+                        }
+                    }
+                    if (!muxerStarted) { muxer.start(); muxerStarted = true; }
+                    android.media.MediaCodec.BufferInfo bufferInfo = new android.media.MediaCodec.BufferInfo();
+                    java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(1024 * 1024);
+                    if (clipVideoTrack >= 0) {
+                        extractor.selectTrack(clipVideoTrack);
+                        long lastTime = 0;
+                        while (true) {
+                            int size = extractor.readSampleData(buffer, 0);
+                            if (size < 0) break;
+                            bufferInfo.offset = 0;
+                            bufferInfo.size = size;
+                            bufferInfo.presentationTimeUs = extractor.getSampleTime() + videoTimeOffset;
+                            int flags = extractor.getSampleFlags();
+                            bufferInfo.flags = (flags & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                            lastTime = bufferInfo.presentationTimeUs;
+                            muxer.writeSampleData(localVideoTrack, buffer, bufferInfo);
+                            extractor.advance();
+                        }
+                        videoTimeOffset = lastTime + 33333;
+                        extractor.unselectTrack(clipVideoTrack);
+                    }
+                    if (clipAudioTrack >= 0) {
+                        extractor.selectTrack(clipAudioTrack);
+                        long lastTime = 0;
+                        while (true) {
+                            int size = extractor.readSampleData(buffer, 0);
+                            if (size < 0) break;
+                            bufferInfo.offset = 0;
+                            bufferInfo.size = size;
+                            bufferInfo.presentationTimeUs = extractor.getSampleTime() + audioTimeOffset;
+                            int flags = extractor.getSampleFlags();
+                            bufferInfo.flags = (flags & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                            lastTime = bufferInfo.presentationTimeUs;
+                            muxer.writeSampleData(localAudioTrack, buffer, bufferInfo);
+                            extractor.advance();
+                        }
+                        audioTimeOffset = lastTime + 23220;
+                        extractor.unselectTrack(clipAudioTrack);
+                    }
+                    extractor.release();
+                }
+                if (muxerStarted) { muxer.stop(); muxer.release(); }
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + timestamp + ".mp4");
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                android.net.Uri finalUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                if (finalUri != null) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(outputPath);
+                         java.io.OutputStream out = getContentResolver().openOutputStream(finalUri)) {
+                        byte[] buf = new byte[8192];
+                        int len;
+                        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                    }
+                }
+                new java.io.File(outputPath).delete();
+                for (android.net.Uri uri : recordedClips) new java.io.File(uri.getPath()).delete();
+                recordedClips.clear();
+                isMerging = false;
+                runOnUiThread(() -> {
+                    tvStatus.setText("Merged & Saved!");
+                    Toast.makeText(this, "Video merged and saved to Gallery!", Toast.LENGTH_SHORT).show();
+                    
+                    int fps = getFPS();
+                    if (fps >= 60) {
+                        Intent intent = new Intent(this, VideoPlayerActivity.class);
+                        intent.putExtra("videoUri", finalUri.toString());
+                        intent.putExtra("captureFps", fps);
+                        startActivity(intent);
+                    }
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+                recordedClips.clear();
+                isMerging = false;
+                runOnUiThread(() -> tvStatus.setText("Ready"));
+            }
+        }).start();
+    }
+
+    private void startTimer() {
+        secondsElapsed = 0;
+        tvTimer.setVisibility(android.view.View.VISIBLE);
+        timerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                secondsElapsed++;
+                tvTimer.setText(String.format(Locale.US, "%02d:%02d", secondsElapsed / 60, secondsElapsed % 60));
+                timerHandler.postDelayed(this, 1000);
+            }
+        };
+        timerHandler.postDelayed(timerRunnable, 1000);
+    }
+
+    private void stopTimer() {
+        timerHandler.removeCallbacks(timerRunnable);
+        tvTimer.setVisibility(android.view.View.INVISIBLE);
+        tvTimer.setText("00:00");
+        secondsElapsed = 0;
+    }
+
+    private boolean allPermissionsGranted() {
+        for (String permission : REQUIRED_PERMISSIONS) {
+            if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) return false;
+        }
+        return true;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        cameraExecutor.shutdown();
+        faceDetector.close();
+        stopSensorListening();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE) {
+            if (allPermissionsGranted()) startCamera();
+            else {
+                Toast.makeText(this, "Permissions denied!", Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        }
+    }
+}

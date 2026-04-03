@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/stab_off"
+        android:title="Off" />
+    <item
+        android:id="@+id/stab_steady"
+        android:title="Steady" />
+    <item
+        android:id="@+id/stab_ultra"
+        android:title="Ultra Steady" />
+</menu>
