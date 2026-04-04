@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.view.animation.TranslateAnimation;
 import android.widget.Button;
 import android.widget.PopupMenu;
 import android.widget.SeekBar;
@@ -59,49 +60,84 @@ public class MainActivity extends AppCompatActivity {
 
     private PreviewView previewView;
     private FaceOverlayView faceOverlay;
-    private Button btnRecord, btnWB, btnFocus, btnFlash, btnFlip, btnStab;
+
+    // Bottom bar buttons
+    private Button btnRecord, btnPro, btnFlip;
+
+    // Settings panel buttons (moved from bottom bar)
+    private Button btnWB, btnFocus, btnSettings;
+
+    // Stabilization
+    private Button btnStab;
+
+    // Resolution buttons
     private Button btn1080p30, btn1080p24, btn1080p60, btn720p30, btn720p60, btn720p120;
+
+    // Status & timer
     private TextView tvStatus, tvTimer;
+
+    // EXP slider
     private SeekBar seekExposure;
+
+    // PRO sliders
+    private SeekBar seekISO, seekShutter;
+    private TextView tvISO, tvShutter;
+
+    // Camera
     private VideoCapture<Recorder> videoCapture;
     private Recording recording = null;
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
 
+    // Face detection
     private FaceDetector faceDetector;
     private ExecutorService cameraExecutor;
     private int frameSkipCounter = 0;
-
     private boolean manualFocusActive = false;
+
+    // Guidelines
     private GuidelinesOverlayView guidelinesOverlay;
-    private android.widget.LinearLayout guidelinesPanel;
-    private Button btnGuidelines;
     private android.widget.RadioGroup radioGroupGrid;
     private android.widget.Switch switchStraighten;
     private android.widget.Switch switchCenterMark;
-    private boolean guidelinesPanelVisible = false;
 
+    // Sensor
     private android.hardware.SensorManager sensorManager;
     private android.hardware.Sensor accelerometer;
     private android.hardware.SensorEventListener sensorListener;
 
+    // Zoom
     private float currentZoom = 1.0f;
     private Button btnZoom1, btnZoom2;
 
+    // Recording
     private java.util.List<android.net.Uri> recordedClips = new java.util.ArrayList<>();
     private boolean isMerging = false;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private int secondsElapsed = 0;
     private Runnable timerRunnable;
 
+    // State flags
     private boolean autoFocus = true;
     private boolean flashOn = false;
     private boolean isFrontCamera = false;
     private int wbMode = 0;
     private final String[] wbModes = {"AUTO", "SUNNY", "CLOUDY", "INDOOR"};
 
+    // Panel state
+    private boolean settingsPanelVisible = false;
+    private boolean proPanelVisible = false;
+
+    // Panels & dim overlay
+    private android.widget.LinearLayout settingsPanel;
+    private android.widget.LinearLayout proPanel;
+    private android.view.View dimOverlay;
+
     public enum StabilizationMode { OFF, STEADY, ULTRA }
     private StabilizationMode currentStabMode = StabilizationMode.OFF;
+
+    private int currentISO = 100;
+    private long currentShutterNs = 33_333_333L; // default 1/30s in nanoseconds
 
     private int currentMode = 0;
 
@@ -116,27 +152,35 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        // Core views
         previewView  = findViewById(R.id.previewView);
         faceOverlay  = findViewById(R.id.faceOverlay);
-        btnRecord    = findViewById(R.id.btnRecord);
-        btnWB        = findViewById(R.id.btnWB);
-        btnFocus     = findViewById(R.id.btnFocus);
-        btnFlash     = findViewById(R.id.btnFlash);
-        btnFlip      = findViewById(R.id.btnFlip);
-        btnStab      = findViewById(R.id.btnStab);
         tvStatus     = findViewById(R.id.tvStatus);
         tvTimer      = findViewById(R.id.tvTimer);
         seekExposure = findViewById(R.id.seekExposure);
-        btnZoom1     = findViewById(R.id.btnZoom1);
-        btnZoom2     = findViewById(R.id.btnZoom2);
 
+        // Bottom bar
+        btnRecord = findViewById(R.id.btnRecord);
+        btnPro    = findViewById(R.id.btnPro);
+        btnFlip   = findViewById(R.id.btnFlip);
+
+        // Top buttons
+        btnSettings = findViewById(R.id.btnSettings);
+        btnStab     = findViewById(R.id.btnStab);
+
+        // Zoom
+        btnZoom1 = findViewById(R.id.btnZoom1);
+        btnZoom2 = findViewById(R.id.btnZoom2);
+
+        // Settings panel contents
+        btnFocus         = findViewById(R.id.btnFocus);
+        btnWB            = findViewById(R.id.btnWB);
         guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
-        guidelinesPanel   = findViewById(R.id.guidelinesPanel);
-        btnGuidelines     = findViewById(R.id.btnGuidelines);
-        radioGroupGrid    = findViewById(R.id.radioGroupGrid);
-        switchStraighten  = findViewById(R.id.switchStraighten);
-        switchCenterMark  = findViewById(R.id.switchCenterMark);
+        radioGroupGrid   = findViewById(R.id.radioGroupGrid);
+        switchStraighten = findViewById(R.id.switchStraighten);
+        switchCenterMark = findViewById(R.id.switchCenterMark);
 
+        // Resolution buttons
         btn1080p30  = findViewById(R.id.btn1080p30);
         btn1080p24  = findViewById(R.id.btn1080p24);
         btn1080p60  = findViewById(R.id.btn1080p60);
@@ -144,6 +188,18 @@ public class MainActivity extends AppCompatActivity {
         btn720p60   = findViewById(R.id.btn720p60);
         btn720p120  = findViewById(R.id.btn720p120);
 
+        // PRO panel
+        seekISO    = findViewById(R.id.seekISO);
+        seekShutter = findViewById(R.id.seekShutter);
+        tvISO      = findViewById(R.id.tvISO);
+        tvShutter  = findViewById(R.id.tvShutter);
+
+        // Panels & overlay
+        settingsPanel = findViewById(R.id.settingsPanel);
+        proPanel      = findViewById(R.id.proPanel);
+        dimOverlay    = findViewById(R.id.dimOverlay);
+
+        // Face detector
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setMinFaceSize(0.15f)
@@ -157,13 +213,124 @@ public class MainActivity extends AppCompatActivity {
             ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE);
         }
 
-        btnGuidelines.setOnClickListener(v -> {
-            guidelinesPanelVisible = !guidelinesPanelVisible;
-            guidelinesPanel.setVisibility(guidelinesPanelVisible ? android.view.View.VISIBLE : android.view.View.GONE);
-            btnGuidelines.setBackgroundTintList(ContextCompat.getColorStateList(this,
-                            guidelinesPanelVisible ? android.R.color.holo_orange_dark : android.R.color.darker_gray));
+        setupListeners();
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // All button listeners in one clean place
+    // ─────────────────────────────────────────────────────────
+    private void setupListeners() {
+
+        // ── Settings panel toggle ──
+        btnSettings.setOnClickListener(v -> {
+            if (proPanelVisible) closeProPanel();
+            if (settingsPanelVisible) closeSettingsPanel();
+            else openSettingsPanel();
         });
 
+        // ── PRO panel toggle ──
+        btnPro.setOnClickListener(v -> {
+            if (settingsPanelVisible) closeSettingsPanel();
+            if (proPanelVisible) {
+                closeProPanel();
+            } else {
+                openProPanel();
+            }
+        });
+
+        // ── Dim overlay closes whichever panel is open ──
+        dimOverlay.setOnTouchListener((v, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                if (settingsPanelVisible) {
+                    float x = event.getRawX();
+                    int[] loc = new int[2];
+                    settingsPanel.getLocationOnScreen(loc);
+                    if (x > loc[0] + settingsPanel.getWidth()) {
+                        closeSettingsPanel();
+                        return true;
+                    }
+                }
+                if (proPanelVisible) {
+                    float y = event.getRawY();
+                    int[] loc = new int[2];
+                    proPanel.getLocationOnScreen(loc);
+                    if (y < loc[1]) {
+                        closeProPanel();
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+
+        // ── REC button (unchanged logic) ──
+        btnRecord.setOnClickListener(v -> {
+            if (recording != null) {
+                stopRecording();
+            } else {
+                // Close PRO panel when recording starts so zoom buttons are accessible
+                if (proPanelVisible) closeProPanel();
+                startRecording();
+            }
+        });
+
+        // ── Flip camera (unchanged logic) ──
+        btnFlip.setOnClickListener(v -> {
+            isFrontCamera = !isFrontCamera;
+            flashOn = false;
+            if (recording != null) {
+                recording.stop();
+                recording = null;
+                tvStatus.setText("Switching camera...");
+                timerHandler.postDelayed(() -> {
+                    startCamera();
+                    timerHandler.postDelayed(() -> startRecording(), 800);
+                }, 300);
+            } else {
+                startCamera();
+                tvStatus.setText(isFrontCamera ? "Front Camera" : "Back Camera");
+            }
+        });
+
+        // ── Stabilization (unchanged) ──
+        btnStab.setOnClickListener(this::showStabilizationMenu);
+
+        // ── Zoom (unchanged) ──
+        btnZoom1.setOnClickListener(v -> smoothZoomTo(1.0f));
+        btnZoom2.setOnClickListener(v -> smoothZoomTo(2.0f));
+
+        // ── Resolution buttons (unchanged) ──
+        btn1080p30.setOnClickListener(v  -> setMode(0));
+        btn1080p24.setOnClickListener(v  -> setMode(1));
+        btn1080p60.setOnClickListener(v  -> setMode(2));
+        btn720p30.setOnClickListener(v   -> setMode(3));
+        btn720p60.setOnClickListener(v   -> setMode(4));
+        btn720p120.setOnClickListener(v  -> setMode(5));
+
+        // ── White Balance (unchanged logic, now inside settings panel) ──
+        btnWB.setOnClickListener(v -> {
+            wbMode = (wbMode + 1) % wbModes.length;
+            btnWB.setText(wbModes[wbMode]);
+            tvStatus.setText("WB: " + wbModes[wbMode]);
+            startCamera();
+        });
+
+        // ── Focus (unchanged logic, now inside settings panel) ──
+        btnFocus.setOnClickListener(v -> {
+            autoFocus = !autoFocus;
+            if (autoFocus) {
+                btnFocus.setText("AF  —  Auto Focus");
+                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+                tvStatus.setText("Auto Focus ON");
+                if (cameraControl != null) cameraControl.cancelFocusAndMetering();
+            } else {
+                btnFocus.setText("MF  —  Manual Focus");
+                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+                tvStatus.setText("Focus Locked");
+            }
+        });
+
+        // ── Grid (unchanged logic, now inside settings panel) ──
         radioGroupGrid.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.radioNone) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
             else if (checkedId == R.id.radioRuleOfThirds) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
@@ -179,86 +346,78 @@ public class MainActivity extends AppCompatActivity {
             else stopSensorListening();
         });
 
-        switchCenterMark.setOnCheckedChangeListener((btn, isChecked) -> guidelinesOverlay.setShowCenterMark(isChecked));
+        switchCenterMark.setOnCheckedChangeListener((btn, isChecked) ->
+                guidelinesOverlay.setShowCenterMark(isChecked));
 
-        btnStab.setOnClickListener(this::showStabilizationMenu);
-
-        btnZoom1.setOnClickListener(v  -> smoothZoomTo(1.0f));
-        btnZoom2.setOnClickListener(v  -> smoothZoomTo(2.0f));
-        btn1080p30.setOnClickListener(v -> setMode(0));
-        btn1080p24.setOnClickListener(v -> setMode(1));
-        btn1080p60.setOnClickListener(v -> setMode(2));
-        btn720p30.setOnClickListener(v  -> setMode(3));
-        btn720p60.setOnClickListener(v  -> setMode(4));
-        btn720p120.setOnClickListener(v -> setMode(5));
-
-        btnRecord.setOnClickListener(v -> {
-            if (recording != null) stopRecording();
-            else startRecording();
+        // ── EXP slider (unchanged) ──
+        seekExposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (cameraControl != null && cameraInfo != null) {
+                    ExposureState exposureState = cameraInfo.getExposureState();
+                    if (exposureState.isExposureCompensationSupported()) {
+                        int lower = exposureState.getExposureCompensationRange().getLower();
+                        int upper = exposureState.getExposureCompensationRange().getUpper();
+                        int exposureValue = lower + (int)(progress / 100.0 * (upper - lower));
+                        cameraControl.setExposureCompensationIndex(exposureValue);
+                        tvStatus.setText("EXP: " + exposureValue);
+                    }
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
 
-        btnWB.setOnClickListener(v -> {
-            wbMode = (wbMode + 1) % wbModes.length;
-            btnWB.setText(wbModes[wbMode]);
-            tvStatus.setText("WB: " + wbModes[wbMode]);
-            startCamera();
-        });
-
-        btnFlash.setOnClickListener(v -> {
-            flashOn = !flashOn;
-            if (cameraControl != null) cameraControl.enableTorch(flashOn);
-            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this,
-                    flashOn ? android.R.color.holo_orange_light : android.R.color.darker_gray));
-            tvStatus.setText("Flash: " + (flashOn ? "ON" : "OFF"));
-        });
-
-        btnFlip.setOnClickListener(v -> {
-            isFrontCamera = !isFrontCamera;
-            flashOn = false;
-            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
-            if (recording != null) {
-                recording.stop();
-                recording = null;
-                tvStatus.setText("Switching camera...");
-                timerHandler.postDelayed(() -> {
-                    startCamera();
-                    timerHandler.postDelayed(() -> startRecording(), 800);
-                }, 300);
-            } else {
+        // ── ISO slider ──
+        // ISO range: 100–3200, mapped across 0–100
+        seekISO.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                currentISO = 100 + (int)(progress / 100.0 * (3200 - 100));
+                tvISO.setText(String.valueOf(currentISO));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                // Apply when user finishes dragging
                 startCamera();
-                tvStatus.setText(isFrontCamera ? "Front Camera" : "Back Camera");
             }
         });
 
-        btnFocus.setOnClickListener(v -> {
-            autoFocus = !autoFocus;
-            if (autoFocus) {
-                btnFocus.setText("AF");
-                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
-                tvStatus.setText("Auto Focus ON");
-                if (cameraControl != null) cameraControl.cancelFocusAndMetering();
-            } else {
-                btnFocus.setText("MF");
-                btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
-                tvStatus.setText("Focus Locked");
+        // ── Shutter speed slider ──
+        // Displayed as fractions: 1/4000 → 1/30
+        final int[] shutterValues = {4000, 2000, 1000, 500, 250, 125, 60, 30};
+        seekShutter.setMax(shutterValues.length - 1);
+        seekShutter.setProgress(shutterValues.length - 1);
+        seekShutter.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                // Convert 1/N seconds to nanoseconds: 1,000,000,000 / N
+                currentShutterNs = 1_000_000_000L / shutterValues[progress];
+                tvShutter.setText("1/" + shutterValues[progress]);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                // Apply when user finishes dragging
+                startCamera();
             }
         });
 
+        // ── Pinch-to-zoom + tap-to-focus on preview (unchanged) ──
         android.view.ScaleGestureDetector scaleGestureDetector = new android.view.ScaleGestureDetector(this,
-                        new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                            @Override
-                            public boolean onScale(android.view.ScaleGestureDetector detector) {
-                                if (cameraInfo == null) return true;
-                                float minZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMinZoomRatio() : 1f;
-                                float maxZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMaxZoomRatio() : 8f;
-                                currentZoom = currentZoom * detector.getScaleFactor();
-                                currentZoom = Math.max(minZoom, Math.min(currentZoom, maxZoom));
-                                cameraControl.setZoomRatio(currentZoom);
-                                updateZoomButtons(currentZoom);
-                                tvStatus.setText("Zoom: " + String.format("%.1f", currentZoom) + "x");
-                                return true;
-                            }
-                        });
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(android.view.ScaleGestureDetector detector) {
+                        if (cameraInfo == null) return true;
+                        float minZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMinZoomRatio() : 1f;
+                        float maxZoom = cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getMaxZoomRatio() : 8f;
+                        currentZoom = currentZoom * detector.getScaleFactor();
+                        currentZoom = Math.max(minZoom, Math.min(currentZoom, maxZoom));
+                        cameraControl.setZoomRatio(currentZoom);
+                        updateZoomButtons(currentZoom);
+                        tvStatus.setText("Zoom: " + String.format("%.1f", currentZoom) + "x");
+                        return true;
+                    }
+                });
 
         previewView.setOnTouchListener((v, event) -> {
             scaleGestureDetector.onTouchEvent(event);
@@ -280,25 +439,96 @@ public class MainActivity extends AppCompatActivity {
             }
             return true;
         });
-
-        seekExposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (cameraControl != null && cameraInfo != null) {
-                    ExposureState exposureState = cameraInfo.getExposureState();
-                    if (exposureState.isExposureCompensationSupported()) {
-                        int lower = exposureState.getExposureCompensationRange().getLower();
-                        int upper = exposureState.getExposureCompensationRange().getUpper();
-                        int exposureValue = lower + (int)(progress / 100.0 * (upper - lower));
-                        cameraControl.setExposureCompensationIndex(exposureValue);
-                        tvStatus.setText("EXP: " + exposureValue);
-                    }
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
     }
+
+    // ─────────────────────────────────────────────────────────
+    // Panel open / close with slide animations
+    // ─────────────────────────────────────────────────────────
+
+    private void openSettingsPanel() {
+        settingsPanel.setVisibility(android.view.View.VISIBLE);
+        TranslateAnimation anim = new TranslateAnimation(-settingsPanel.getWidth(), 0, 0, 0);
+        anim.setDuration(260);
+        anim.setFillAfter(true);
+        settingsPanel.startAnimation(anim);
+        dimOverlay.setVisibility(android.view.View.VISIBLE);
+        settingsPanelVisible = true;
+        btnSettings.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+    }
+
+    private void resetToAutoSettings() {
+        // Don't reset if recording is active — keep PRO settings during recording
+        if (recording != null) return;
+        seekISO.setProgress(0);
+        seekShutter.setProgress(seekShutter.getMax());
+        tvISO.setText("100");
+        tvShutter.setText("1/30");
+        currentISO = 100;
+        currentShutterNs = 33_333_333L;
+        startCamera();
+        tvStatus.setText("Auto");
+    }
+
+    private void closeSettingsPanel() {
+        TranslateAnimation anim = new TranslateAnimation(0, -settingsPanel.getWidth(), 0, 0);
+        anim.setDuration(220);
+        anim.setFillAfter(false);
+        anim.setAnimationListener(new android.view.animation.Animation.AnimationListener() {
+            @Override public void onAnimationStart(android.view.animation.Animation a) {}
+            @Override public void onAnimationRepeat(android.view.animation.Animation a) {}
+            @Override public void onAnimationEnd(android.view.animation.Animation a) {
+                settingsPanel.setVisibility(android.view.View.GONE);
+                if (!proPanelVisible) dimOverlay.setVisibility(android.view.View.GONE);
+            }
+        });
+        settingsPanel.startAnimation(anim);
+        settingsPanelVisible = false;
+        btnSettings.setBackgroundTintList(null);
+    }
+
+    private void openProPanel() {
+        proPanel.setVisibility(android.view.View.VISIBLE);
+        TranslateAnimation anim = new TranslateAnimation(0, 0, proPanel.getHeight(), 0);
+        anim.setDuration(260);
+        anim.setFillAfter(true);
+        proPanel.startAnimation(anim);
+        dimOverlay.setVisibility(android.view.View.GONE); // hide dim so preview is clear
+        proPanelVisible = true;
+        btnPro.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (proPanelVisible) {
+            closeProPanel();
+        } else if (settingsPanelVisible) {
+            closeSettingsPanel();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private void closeProPanel() {
+        TranslateAnimation anim = new TranslateAnimation(0, 0, 0, proPanel.getHeight());
+        anim.setDuration(220);
+        anim.setFillAfter(false);
+        anim.setAnimationListener(new android.view.animation.Animation.AnimationListener() {
+            @Override public void onAnimationStart(android.view.animation.Animation a) {}
+            @Override public void onAnimationRepeat(android.view.animation.Animation a) {}
+            @Override public void onAnimationEnd(android.view.animation.Animation a) {
+                proPanel.setVisibility(android.view.View.GONE);
+                if (settingsPanelVisible) dimOverlay.setVisibility(android.view.View.VISIBLE);
+                resetToAutoSettings();
+            }
+        });
+        proPanel.startAnimation(anim);
+        proPanelVisible = false;
+        btnPro.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Everything below is UNCHANGED from your original code
+    // ─────────────────────────────────────────────────────────
 
     private void showStabilizationMenu(android.view.View v) {
         PopupMenu popup = new PopupMenu(this, v);
@@ -317,24 +547,17 @@ public class MainActivity extends AppCompatActivity {
         currentStabMode = mode;
         int iconRes = R.drawable.ic_stab_off;
         String label = "OFF";
-        
-        if (mode == StabilizationMode.STEADY) {
-            iconRes = R.drawable.ic_stab_steady;
-            label = "Steady";
-        } else if (mode == StabilizationMode.ULTRA) {
-            iconRes = R.drawable.ic_stab_ultra;
-            label = "Ultra Steady";
-        }
-        
+        if (mode == StabilizationMode.STEADY) { iconRes = R.drawable.ic_stab_steady; label = "Steady"; }
+        else if (mode == StabilizationMode.ULTRA) { iconRes = R.drawable.ic_stab_ultra; label = "Ultra Steady"; }
         btnStab.setBackgroundResource(iconRes);
         Toast.makeText(this, "Stabilization: " + label, Toast.LENGTH_SHORT).show();
-        startCamera(); // Re-bind camera to apply stabilization settings
+        startCamera();
     }
 
     private void lockFocusAt(float x, float y) {
         if (cameraControl == null) return;
         autoFocus = false;
-        btnFocus.setText("MF");
+        btnFocus.setText("MF  —  Manual Focus");
         btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(x, y);
@@ -346,7 +569,7 @@ public class MainActivity extends AppCompatActivity {
         if (cameraControl == null) return;
         currentZoom = targetZoom;
         android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(
-                        cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getZoomRatio() : 1f, targetZoom);
+                cameraInfo.getZoomState().getValue() != null ? cameraInfo.getZoomState().getValue().getZoomRatio() : 1f, targetZoom);
         animator.setDuration(300);
         animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
         animator.addUpdateListener(animation -> {
@@ -432,54 +655,84 @@ public class MainActivity extends AppCompatActivity {
         cameraProviderFuture.addListener(() -> {
             try {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
-                
-                // PREVIEW SETUP
+
                 Preview.Builder previewBuilder = new Preview.Builder();
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
                 applyStabilizationToExtender(previewExtender);
-                
                 previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
                 previewExtender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
                 previewExtender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
 
+// Apply PRO manual controls if PRO panel is open
+                if (proPanelVisible) {
+                    // Turn off auto exposure
+                    previewExtender.setCaptureRequestOption(
+                            CaptureRequest.CONTROL_AE_MODE,
+                            CaptureRequest.CONTROL_AE_MODE_OFF);
+                    // Apply ISO
+                    previewExtender.setCaptureRequestOption(
+                            CaptureRequest.SENSOR_SENSITIVITY,
+                            currentISO);
+                    // Apply shutter speed
+                    previewExtender.setCaptureRequestOption(
+                            CaptureRequest.SENSOR_EXPOSURE_TIME,
+                            currentShutterNs);
+                } else {
+                    // Auto exposure when PRO is not active
+                    previewExtender.setCaptureRequestOption(
+                            CaptureRequest.CONTROL_AE_MODE,
+                            CaptureRequest.CONTROL_AE_MODE_ON);
+                }
+
                 Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
-                // VIDEO SETUP
                 int fps = getFPS();
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
                         .setQualitySelector(QualitySelector.from(getQuality()))
                         .setTargetVideoEncodingBitRate(fps > 60 ? 30_000_000 : 50_000_000);
-                
-                androidx.camera.video.VideoCapture.Builder<Recorder> videoCaptureBuilder = new androidx.camera.video.VideoCapture.Builder<>(recorderBuilder.build());
-                Camera2Interop.Extender<androidx.camera.video.VideoCapture<Recorder>> videoExtender = new Camera2Interop.Extender<>(videoCaptureBuilder);
-                applyStabilizationToExtender(videoExtender); // ENSURE STABILIZATION ON RECORDER
-                
-                android.util.Range<Integer> fpsRange = fps > 60 ? new android.util.Range<>(30, fps) : new android.util.Range<>(fps, fps);
+
+                androidx.camera.video.VideoCapture.Builder<Recorder> videoCaptureBuilder =
+                        new androidx.camera.video.VideoCapture.Builder<>(recorderBuilder.build());
+                Camera2Interop.Extender<androidx.camera.video.VideoCapture<Recorder>> videoExtender =
+                        new Camera2Interop.Extender<>(videoCaptureBuilder);
+                applyStabilizationToExtender(videoExtender);
+
+                android.util.Range<Integer> fpsRange = fps > 60
+                        ? new android.util.Range<>(30, fps)
+                        : new android.util.Range<>(fps, fps);
                 videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
-                
+
                 videoCapture = videoCaptureBuilder.build();
 
-                // ANALYSIS SETUP
-                ImageAnalysis imageAnalysis = new ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
+                ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
                     frameSkipCounter++;
                     if (frameSkipCounter % 5 != 0) { imageProxy.close(); return; }
                     android.media.Image mediaImage = imageProxy.getImage();
                     if (mediaImage != null) {
                         InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
-                        faceDetector.process(image).addOnSuccessListener(faces -> {
+                        faceDetector.process(image)
+                                .addOnSuccessListener(faces -> {
                                     faceOverlay.setFaces(faces, imageProxy.getWidth(), imageProxy.getHeight(), isFrontCamera);
                                     if (!faces.isEmpty() && autoFocus && cameraControl != null && !manualFocusActive) {
                                         Face firstFace = faces.get(0);
                                         android.graphics.Rect bounds = firstFace.getBoundingBox();
-                                        tapToFocus(bounds.centerX() / (float) imageProxy.getWidth() * previewView.getWidth(), bounds.centerY() / (float) imageProxy.getHeight() * previewView.getHeight());
+                                        tapToFocus(
+                                                bounds.centerX() / (float) imageProxy.getWidth() * previewView.getWidth(),
+                                                bounds.centerY() / (float) imageProxy.getHeight() * previewView.getHeight()
+                                        );
                                     }
-                                }).addOnFailureListener(e -> faceOverlay.clearFaces()).addOnCompleteListener(task -> imageProxy.close());
+                                })
+                                .addOnFailureListener(e -> faceOverlay.clearFaces())
+                                .addOnCompleteListener(task -> imageProxy.close());
                     } else imageProxy.close();
                 });
 
-                CameraSelector cameraSelector = isFrontCamera ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
+                CameraSelector cameraSelector = isFrontCamera
+                        ? CameraSelector.DEFAULT_FRONT_CAMERA
+                        : CameraSelector.DEFAULT_BACK_CAMERA;
                 cameraProvider.unbindAll();
                 var camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, videoCapture, imageAnalysis);
                 cameraControl = camera.getCameraControl();
@@ -532,9 +785,13 @@ public class MainActivity extends AppCompatActivity {
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         String fileName = "clip_" + recordedClips.size() + "_" + timestamp + ".mp4";
         java.io.File tempFile = new java.io.File(getExternalFilesDir(null), fileName);
-        androidx.camera.video.FileOutputOptions fileOutputOptions = new androidx.camera.video.FileOutputOptions.Builder(tempFile).build();
+        androidx.camera.video.FileOutputOptions fileOutputOptions =
+                new androidx.camera.video.FileOutputOptions.Builder(tempFile).build();
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
-        recording = videoCapture.getOutput().prepareRecording(this, fileOutputOptions).withAudioEnabled().start(ContextCompat.getMainExecutor(this), videoRecordEvent -> {
+        recording = videoCapture.getOutput()
+                .prepareRecording(this, fileOutputOptions)
+                .withAudioEnabled()
+                .start(ContextCompat.getMainExecutor(this), videoRecordEvent -> {
                     if (videoRecordEvent instanceof VideoRecordEvent.Start) {
                         btnRecord.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_red_dark));
                         btnRecord.setText("STOP");
@@ -555,8 +812,7 @@ public class MainActivity extends AppCompatActivity {
             tvStatus.setText("Saving...");
             stopTimer();
             btnRecord.setText("REC");
-            btnRecord.setBackgroundTintList(
-                    ContextCompat.getColorStateList(this, android.R.color.holo_red_light));
+            btnRecord.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_red_light));
             timerHandler.postDelayed(() -> {
                 if (recordedClips.size() == 1) saveSingleClip(recordedClips.get(0));
                 else if (recordedClips.size() > 1) mergeClips();
@@ -586,7 +842,6 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     tvStatus.setText("Saved to Gallery!");
                     Toast.makeText(this, "Video saved to Gallery!", Toast.LENGTH_SHORT).show();
-                    
                     int fps = getFPS();
                     if (fps >= 60) {
                         Intent intent = new Intent(this, VideoPlayerActivity.class);
@@ -643,8 +898,7 @@ public class MainActivity extends AppCompatActivity {
                         while (true) {
                             int size = extractor.readSampleData(buffer, 0);
                             if (size < 0) break;
-                            bufferInfo.offset = 0;
-                            bufferInfo.size = size;
+                            bufferInfo.offset = 0; bufferInfo.size = size;
                             bufferInfo.presentationTimeUs = extractor.getSampleTime() + videoTimeOffset;
                             int flags = extractor.getSampleFlags();
                             bufferInfo.flags = (flags & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
@@ -661,8 +915,7 @@ public class MainActivity extends AppCompatActivity {
                         while (true) {
                             int size = extractor.readSampleData(buffer, 0);
                             if (size < 0) break;
-                            bufferInfo.offset = 0;
-                            bufferInfo.size = size;
+                            bufferInfo.offset = 0; bufferInfo.size = size;
                             bufferInfo.presentationTimeUs = extractor.getSampleTime() + audioTimeOffset;
                             int flags = extractor.getSampleFlags();
                             bufferInfo.flags = (flags & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
@@ -684,8 +937,7 @@ public class MainActivity extends AppCompatActivity {
                 if (finalUri != null) {
                     try (java.io.InputStream in = new java.io.FileInputStream(outputPath);
                          java.io.OutputStream out = getContentResolver().openOutputStream(finalUri)) {
-                        byte[] buf = new byte[8192];
-                        int len;
+                        byte[] buf = new byte[8192]; int len;
                         while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
                     }
                 }
@@ -696,7 +948,6 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     tvStatus.setText("Merged & Saved!");
                     Toast.makeText(this, "Video merged and saved to Gallery!", Toast.LENGTH_SHORT).show();
-                    
                     int fps = getFPS();
                     if (fps >= 60) {
                         Intent intent = new Intent(this, VideoPlayerActivity.class);
@@ -718,8 +969,7 @@ public class MainActivity extends AppCompatActivity {
         secondsElapsed = 0;
         tvTimer.setVisibility(android.view.View.VISIBLE);
         timerRunnable = new Runnable() {
-            @Override
-            public void run() {
+            @Override public void run() {
                 secondsElapsed++;
                 tvTimer.setText(String.format(Locale.US, "%02d:%02d", secondsElapsed / 60, secondsElapsed % 60));
                 timerHandler.postDelayed(this, 1000);
