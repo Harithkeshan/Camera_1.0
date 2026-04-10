@@ -27,6 +27,7 @@ import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ExposureState;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.ImageCapture;
 import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.MeteringPointFactory;
 import androidx.camera.core.Preview;
@@ -52,7 +53,6 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -64,8 +64,10 @@ public class MainActivity extends AppCompatActivity {
     // Bottom bar buttons
     private Button btnRecord, btnPro, btnFlip;
 
-    // Settings panel buttons (moved from bottom bar)
+    // Settings panel buttons
     private Button btnWB, btnFocus, btnSettings;
+
+    private Button btnFlash;
 
     // Stabilization
     private Button btnStab;
@@ -85,6 +87,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Camera
     private VideoCapture<Recorder> videoCapture;
+    private ImageCapture imageCapture;
     private Recording recording = null;
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
@@ -129,7 +132,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean proPanelVisible = false;
 
     // Panels & dim overlay
-    private android.widget.LinearLayout settingsPanel;
+    private android.widget.ScrollView settingsPanel;
     private android.widget.LinearLayout proPanel;
     private android.view.View dimOverlay;
 
@@ -137,9 +140,20 @@ public class MainActivity extends AppCompatActivity {
     private StabilizationMode currentStabMode = StabilizationMode.OFF;
 
     private int currentISO = 100;
-    private long currentShutterNs = 33_333_333L; // default 1/30s in nanoseconds
+    private long currentShutterNs = 33_333_333L;
 
     private int currentMode = 0;
+
+    // ── Time-lapse ──────────────────────────────────────────────
+    private TimeLapseManager timeLapseManager;
+    private Button btnTLFast, btnTLNormal, btnTLSlow, btnTLCustom;
+    private Button btnTimeLapseRecord;
+    private TextView tvTLHint;
+    private android.widget.LinearLayout llTLCustomRow;
+    private SeekBar seekTLCustom;
+    private TextView tvTLCustomVal;
+    private TimeLapseManager.TLMode currentTLMode = TimeLapseManager.TLMode.NORMAL;
+    private int tlCustomIntervalSec = 3;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
     private static final String[] REQUIRED_PERMISSIONS = {
@@ -167,18 +181,19 @@ public class MainActivity extends AppCompatActivity {
         // Top buttons
         btnSettings = findViewById(R.id.btnSettings);
         btnStab     = findViewById(R.id.btnStab);
+        btnFlash    = findViewById(R.id.btnFlash);
 
         // Zoom
         btnZoom1 = findViewById(R.id.btnZoom1);
         btnZoom2 = findViewById(R.id.btnZoom2);
 
         // Settings panel contents
-        btnFocus         = findViewById(R.id.btnFocus);
-        btnWB            = findViewById(R.id.btnWB);
+        btnFocus          = findViewById(R.id.btnFocus);
+        btnWB             = findViewById(R.id.btnWB);
         guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
-        radioGroupGrid   = findViewById(R.id.radioGroupGrid);
-        switchStraighten = findViewById(R.id.switchStraighten);
-        switchCenterMark = findViewById(R.id.switchCenterMark);
+        radioGroupGrid    = findViewById(R.id.radioGroupGrid);
+        switchStraighten  = findViewById(R.id.switchStraighten);
+        switchCenterMark  = findViewById(R.id.switchCenterMark);
 
         // Resolution buttons
         btn1080p30  = findViewById(R.id.btn1080p30);
@@ -189,15 +204,59 @@ public class MainActivity extends AppCompatActivity {
         btn720p120  = findViewById(R.id.btn720p120);
 
         // PRO panel
-        seekISO    = findViewById(R.id.seekISO);
+        seekISO     = findViewById(R.id.seekISO);
         seekShutter = findViewById(R.id.seekShutter);
-        tvISO      = findViewById(R.id.tvISO);
-        tvShutter  = findViewById(R.id.tvShutter);
+        tvISO       = findViewById(R.id.tvISO);
+        tvShutter   = findViewById(R.id.tvShutter);
 
         // Panels & overlay
         settingsPanel = findViewById(R.id.settingsPanel);
         proPanel      = findViewById(R.id.proPanel);
         dimOverlay    = findViewById(R.id.dimOverlay);
+
+        // Time-lapse views
+        btnTLFast          = findViewById(R.id.btnTLFast);
+        btnTLNormal        = findViewById(R.id.btnTLNormal);
+        btnTLSlow          = findViewById(R.id.btnTLSlow);
+        btnTLCustom        = findViewById(R.id.btnTLCustom);
+        btnTimeLapseRecord = findViewById(R.id.btnTimeLapseRecord);
+        tvTLHint           = findViewById(R.id.tvTLHint);
+        llTLCustomRow      = findViewById(R.id.llTLCustomRow);
+        seekTLCustom       = findViewById(R.id.seekTLCustom);
+        tvTLCustomVal      = findViewById(R.id.tvTLCustomVal);
+
+        // Time-lapse manager
+        timeLapseManager = new TimeLapseManager(this);
+        timeLapseManager.setCallback(new TimeLapseManager.Callback() {
+            @Override
+            public void onFrameCaptured(int frameCount) {
+                tvTimer.setText(frameCount + " frames");
+            }
+
+            @Override
+            public void onStitchingStarted() {
+                tvStatus.setText("Stitching time-lapse...");
+                Toast.makeText(MainActivity.this, "Processing time-lapse...", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onComplete(android.net.Uri savedUri) {
+                tvStatus.setText("Time-lapse saved!");
+                Toast.makeText(MainActivity.this, "Time-lapse saved to Gallery!", Toast.LENGTH_LONG).show();
+                btnTimeLapseRecord.setText("▶  START TIME-LAPSE");
+                btnTimeLapseRecord.setBackgroundTintList(
+                        android.content.res.ColorStateList.valueOf(0xFFFF5722));
+                tvTimer.setVisibility(android.view.View.INVISIBLE);
+            }
+
+            @Override
+            public void onError(String message) {
+                tvStatus.setText("TL Error");
+                Toast.makeText(MainActivity.this, "Error: " + message, Toast.LENGTH_LONG).show();
+                btnTimeLapseRecord.setText("▶  START TIME-LAPSE");
+                tvTimer.setVisibility(android.view.View.INVISIBLE);
+            }
+        });
 
         // Face detector
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
@@ -217,7 +276,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ─────────────────────────────────────────────────────────
-    // All button listeners in one clean place
+    // All button listeners
     // ─────────────────────────────────────────────────────────
     private void setupListeners() {
 
@@ -228,14 +287,20 @@ public class MainActivity extends AppCompatActivity {
             else openSettingsPanel();
         });
 
+        // ── Flash toggle ──
+        btnFlash.setOnClickListener(v -> {
+            flashOn = !flashOn;
+            if (cameraControl != null) cameraControl.enableTorch(flashOn);
+            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this,
+                    flashOn ? android.R.color.holo_orange_light : android.R.color.transparent));
+            tvStatus.setText("Flash: " + (flashOn ? "ON" : "OFF"));
+        });
+
         // ── PRO panel toggle ──
         btnPro.setOnClickListener(v -> {
             if (settingsPanelVisible) closeSettingsPanel();
-            if (proPanelVisible) {
-                closeProPanel();
-            } else {
-                openProPanel();
-            }
+            if (proPanelVisible) closeProPanel();
+            else openProPanel();
         });
 
         // ── Dim overlay closes whichever panel is open ──
@@ -263,18 +328,17 @@ public class MainActivity extends AppCompatActivity {
             return false;
         });
 
-        // ── REC button (unchanged logic) ──
+        // ── REC button ──
         btnRecord.setOnClickListener(v -> {
             if (recording != null) {
                 stopRecording();
             } else {
-                // Close PRO panel when recording starts so zoom buttons are accessible
                 if (proPanelVisible) closeProPanel();
                 startRecording();
             }
         });
 
-        // ── Flip camera (unchanged logic) ──
+        // ── Flip camera ──
         btnFlip.setOnClickListener(v -> {
             isFrontCamera = !isFrontCamera;
             flashOn = false;
@@ -292,14 +356,14 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ── Stabilization (unchanged) ──
+        // ── Stabilization ──
         btnStab.setOnClickListener(this::showStabilizationMenu);
 
-        // ── Zoom (unchanged) ──
+        // ── Zoom ──
         btnZoom1.setOnClickListener(v -> smoothZoomTo(1.0f));
         btnZoom2.setOnClickListener(v -> smoothZoomTo(2.0f));
 
-        // ── Resolution buttons (unchanged) ──
+        // ── Resolution buttons ──
         btn1080p30.setOnClickListener(v  -> setMode(0));
         btn1080p24.setOnClickListener(v  -> setMode(1));
         btn1080p60.setOnClickListener(v  -> setMode(2));
@@ -307,7 +371,7 @@ public class MainActivity extends AppCompatActivity {
         btn720p60.setOnClickListener(v   -> setMode(4));
         btn720p120.setOnClickListener(v  -> setMode(5));
 
-        // ── White Balance (unchanged logic, now inside settings panel) ──
+        // ── White Balance ──
         btnWB.setOnClickListener(v -> {
             wbMode = (wbMode + 1) % wbModes.length;
             btnWB.setText(wbModes[wbMode]);
@@ -315,7 +379,7 @@ public class MainActivity extends AppCompatActivity {
             startCamera();
         });
 
-        // ── Focus (unchanged logic, now inside settings panel) ──
+        // ── Focus ──
         btnFocus.setOnClickListener(v -> {
             autoFocus = !autoFocus;
             if (autoFocus) {
@@ -330,7 +394,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ── Grid (unchanged logic, now inside settings panel) ──
+        // ── Grid ──
         radioGroupGrid.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.radioNone) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
             else if (checkedId == R.id.radioRuleOfThirds) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
@@ -349,7 +413,7 @@ public class MainActivity extends AppCompatActivity {
         switchCenterMark.setOnCheckedChangeListener((btn, isChecked) ->
                 guidelinesOverlay.setShowCenterMark(isChecked));
 
-        // ── EXP slider (unchanged) ──
+        // ── EXP slider ──
         seekExposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -369,7 +433,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // ── ISO slider ──
-        // ISO range: 100–3200, mapped across 0–100
         seekISO.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -377,32 +440,24 @@ public class MainActivity extends AppCompatActivity {
                 tvISO.setText(String.valueOf(currentISO));
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {
-                // Apply when user finishes dragging
-                startCamera();
-            }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { startCamera(); }
         });
 
         // ── Shutter speed slider ──
-        // Displayed as fractions: 1/4000 → 1/30
         final int[] shutterValues = {4000, 2000, 1000, 500, 250, 125, 60, 30};
         seekShutter.setMax(shutterValues.length - 1);
         seekShutter.setProgress(shutterValues.length - 1);
         seekShutter.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                // Convert 1/N seconds to nanoseconds: 1,000,000,000 / N
                 currentShutterNs = 1_000_000_000L / shutterValues[progress];
                 tvShutter.setText("1/" + shutterValues[progress]);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {
-                // Apply when user finishes dragging
-                startCamera();
-            }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { startCamera(); }
         });
 
-        // ── Pinch-to-zoom + tap-to-focus on preview (unchanged) ──
+        // ── Pinch-to-zoom + tap-to-focus ──
         android.view.ScaleGestureDetector scaleGestureDetector = new android.view.ScaleGestureDetector(this,
                 new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override
@@ -439,6 +494,90 @@ public class MainActivity extends AppCompatActivity {
             }
             return true;
         });
+
+        // ── Time-lapse listeners ──
+        setupTimeLapseListeners();
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Time-lapse listeners
+    // ─────────────────────────────────────────────────────────
+    private void setupTimeLapseListeners() {
+
+        btnTLFast.setOnClickListener(v   -> selectTLMode(TimeLapseManager.TLMode.FAST));
+        btnTLNormal.setOnClickListener(v -> selectTLMode(TimeLapseManager.TLMode.NORMAL));
+        btnTLSlow.setOnClickListener(v   -> selectTLMode(TimeLapseManager.TLMode.SLOW));
+        btnTLCustom.setOnClickListener(v -> selectTLMode(TimeLapseManager.TLMode.CUSTOM));
+
+        // seekTLCustom: max=59, so progress+1 = 1..60 seconds
+        seekTLCustom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                tlCustomIntervalSec = progress + 1;
+                tvTLCustomVal.setText(tlCustomIntervalSec + "s");
+                tvTLHint.setText(TimeLapseManager.getHint(
+                        TimeLapseManager.TLMode.CUSTOM, tlCustomIntervalSec * 1000));
+                timeLapseManager.setCustomIntervalSeconds(tlCustomIntervalSec);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        btnTimeLapseRecord.setOnClickListener(v -> {
+            if (timeLapseManager.isRecording()) {
+                timeLapseManager.stop();
+                btnTimeLapseRecord.setText("▶  START TIME-LAPSE");
+                btnTimeLapseRecord.setBackgroundTintList(
+                        android.content.res.ColorStateList.valueOf(0xFFFF5722));
+                stopTimer();
+                tvStatus.setText("Processing...");
+            } else {
+                if (imageCapture == null) {
+                    Toast.makeText(this, "Camera not ready", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (recording != null) stopRecording();
+                timeLapseManager.setMode(currentTLMode);
+                if (currentTLMode == TimeLapseManager.TLMode.CUSTOM) {
+                    timeLapseManager.setCustomIntervalSeconds(tlCustomIntervalSec);
+                }
+                timeLapseManager.setCameraRefs(cameraControl, cameraInfo);
+                timeLapseManager.setImageCapture(imageCapture);
+                timeLapseManager.start();
+
+                btnTimeLapseRecord.setText("⏹  STOP TIME-LAPSE");
+                btnTimeLapseRecord.setBackgroundTintList(
+                        ContextCompat.getColorStateList(this, android.R.color.holo_red_dark));
+                tvTimer.setVisibility(android.view.View.VISIBLE);
+                tvTimer.setText("0 frames");
+                tvStatus.setText("● Time-lapse...");
+            }
+        });
+    }
+
+    private void selectTLMode(TimeLapseManager.TLMode mode) {
+        currentTLMode = mode;
+        timeLapseManager.setMode(mode);
+
+        // Use the app's exact orange (#FF5722) not the system holo color
+        android.content.res.ColorStateList orange = android.content.res.ColorStateList.valueOf(0xFFFF5722);
+        android.content.res.ColorStateList grey   = android.content.res.ColorStateList.valueOf(0xFF333333);
+
+        btnTLFast.setBackgroundTintList(  mode == TimeLapseManager.TLMode.FAST   ? orange : grey);
+        btnTLNormal.setBackgroundTintList(mode == TimeLapseManager.TLMode.NORMAL ? orange : grey);
+        btnTLSlow.setBackgroundTintList(  mode == TimeLapseManager.TLMode.SLOW   ? orange : grey);
+        btnTLCustom.setBackgroundTintList(mode == TimeLapseManager.TLMode.CUSTOM ? orange : grey);
+
+        llTLCustomRow.setVisibility(
+                mode == TimeLapseManager.TLMode.CUSTOM
+                        ? android.view.View.VISIBLE
+                        : android.view.View.GONE);
+
+        // Make the START button visible and tint it orange
+        btnTimeLapseRecord.setVisibility(android.view.View.VISIBLE);
+        btnTimeLapseRecord.setBackgroundTintList(orange);
+
+        tvTLHint.setText(TimeLapseManager.getHint(mode, tlCustomIntervalSec * 1000));
     }
 
     // ─────────────────────────────────────────────────────────
@@ -457,7 +596,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void resetToAutoSettings() {
-        // Don't reset if recording is active — keep PRO settings during recording
         if (recording != null) return;
         seekISO.setProgress(0);
         seekShutter.setProgress(seekShutter.getMax());
@@ -492,13 +630,17 @@ public class MainActivity extends AppCompatActivity {
         anim.setDuration(260);
         anim.setFillAfter(true);
         proPanel.startAnimation(anim);
-        dimOverlay.setVisibility(android.view.View.GONE); // hide dim so preview is clear
+        dimOverlay.setVisibility(android.view.View.GONE);
         proPanelVisible = true;
         btnPro.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
     }
 
     @Override
     public void onBackPressed() {
+        if (timeLapseManager != null && timeLapseManager.isRecording()) {
+            timeLapseManager.stop();
+            return;
+        }
         if (proPanelVisible) {
             closeProPanel();
         } else if (settingsPanelVisible) {
@@ -527,7 +669,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ─────────────────────────────────────────────────────────
-    // Everything below is UNCHANGED from your original code
+    // Camera
     // ─────────────────────────────────────────────────────────
 
     private void showStabilizationMenu(android.view.View v) {
@@ -631,8 +773,8 @@ public class MainActivity extends AppCompatActivity {
         btn1080p30.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 0 ? active : grey));
         btn1080p24.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 1 ? active : grey));
         btn1080p60.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 2 ? active : grey));
-        btn720p30.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 3 ? active : grey));
-        btn720p60.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 4 ? active : grey));
+        btn720p30.setBackgroundTintList(ContextCompat.getColorStateList(this,  currentMode == 3 ? active : grey));
+        btn720p60.setBackgroundTintList(ContextCompat.getColorStateList(this,  currentMode == 4 ? active : grey));
         btn720p120.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 5 ? active : grey));
     }
 
@@ -663,25 +805,12 @@ public class MainActivity extends AppCompatActivity {
                 previewExtender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
                 previewExtender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
 
-// Apply PRO manual controls if PRO panel is open
                 if (proPanelVisible) {
-                    // Turn off auto exposure
-                    previewExtender.setCaptureRequestOption(
-                            CaptureRequest.CONTROL_AE_MODE,
-                            CaptureRequest.CONTROL_AE_MODE_OFF);
-                    // Apply ISO
-                    previewExtender.setCaptureRequestOption(
-                            CaptureRequest.SENSOR_SENSITIVITY,
-                            currentISO);
-                    // Apply shutter speed
-                    previewExtender.setCaptureRequestOption(
-                            CaptureRequest.SENSOR_EXPOSURE_TIME,
-                            currentShutterNs);
+                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+                    previewExtender.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, currentISO);
+                    previewExtender.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, currentShutterNs);
                 } else {
-                    // Auto exposure when PRO is not active
-                    previewExtender.setCaptureRequestOption(
-                            CaptureRequest.CONTROL_AE_MODE,
-                            CaptureRequest.CONTROL_AE_MODE_ON);
+                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
                 }
 
                 Preview preview = previewBuilder.build();
@@ -705,11 +834,32 @@ public class MainActivity extends AppCompatActivity {
 
                 videoCapture = videoCaptureBuilder.build();
 
+                // ImageCapture for time-lapse frame capture
+                imageCapture = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .build();
+
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
                     frameSkipCounter++;
                     if (frameSkipCounter % 5 != 0) { imageProxy.close(); return; }
+
+                    // Feed luma to time-lapse manager for smooth exposure ramping
+                    android.media.Image lumaImg = imageProxy.getImage();
+                    if (lumaImg != null && timeLapseManager != null) {
+                        java.nio.ByteBuffer yPlane = lumaImg.getPlanes()[0].getBuffer();
+                        long sum = 0;
+                        int count = 0;
+                        while (yPlane.hasRemaining()) {
+                            sum += (yPlane.get() & 0xFF);
+                            count++;
+                            if (yPlane.remaining() > 16)
+                                yPlane.position(yPlane.position() + Math.min(15, yPlane.remaining()));
+                        }
+                        if (count > 0) timeLapseManager.feedLuma((double) sum / count);
+                    }
+
                     android.media.Image mediaImage = imageProxy.getImage();
                     if (mediaImage != null) {
                         InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
@@ -733,11 +883,19 @@ public class MainActivity extends AppCompatActivity {
                 CameraSelector cameraSelector = isFrontCamera
                         ? CameraSelector.DEFAULT_FRONT_CAMERA
                         : CameraSelector.DEFAULT_BACK_CAMERA;
+
                 cameraProvider.unbindAll();
-                var camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, videoCapture, imageAnalysis);
+                var camera = cameraProvider.bindToLifecycle(
+                        this, cameraSelector, preview, videoCapture, imageAnalysis, imageCapture);
                 cameraControl = camera.getCameraControl();
-                cameraInfo = camera.getCameraInfo();
+                cameraInfo    = camera.getCameraInfo();
                 cameraControl.enableTorch(flashOn);
+
+                // Keep time-lapse manager in sync with new camera refs
+                if (timeLapseManager != null) {
+                    timeLapseManager.setImageCapture(imageCapture);
+                    timeLapseManager.setCameraRefs(cameraControl, cameraInfo);
+                }
 
             } catch (Exception e) {
                 e.printStackTrace();
@@ -780,6 +938,10 @@ public class MainActivity extends AppCompatActivity {
         FocusMeteringAction action = new FocusMeteringAction.Builder(point).build();
         cameraControl.startFocusAndMetering(action);
     }
+
+    // ─────────────────────────────────────────────────────────
+    // Recording
+    // ─────────────────────────────────────────────────────────
 
     private void startRecording() {
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
@@ -965,6 +1127,10 @@ public class MainActivity extends AppCompatActivity {
         }).start();
     }
 
+    // ─────────────────────────────────────────────────────────
+    // Timer
+    // ─────────────────────────────────────────────────────────
+
     private void startTimer() {
         secondsElapsed = 0;
         tvTimer.setVisibility(android.view.View.VISIBLE);
@@ -985,6 +1151,10 @@ public class MainActivity extends AppCompatActivity {
         secondsElapsed = 0;
     }
 
+    // ─────────────────────────────────────────────────────────
+    // Permissions & lifecycle
+    // ─────────────────────────────────────────────────────────
+
     private boolean allPermissionsGranted() {
         for (String permission : REQUIRED_PERMISSIONS) {
             if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) return false;
@@ -998,6 +1168,7 @@ public class MainActivity extends AppCompatActivity {
         cameraExecutor.shutdown();
         faceDetector.close();
         stopSensorListening();
+        if (timeLapseManager != null) timeLapseManager.release();
     }
 
     @Override
