@@ -798,12 +798,11 @@ public class MainActivity extends AppCompatActivity {
             try {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
 
+                // ── Preview Setup ──
                 Preview.Builder previewBuilder = new Preview.Builder();
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
-                applyStabilizationToExtender(previewExtender);
+                applyCamera2Options(previewExtender);
                 previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
-                previewExtender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
-                previewExtender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
 
                 if (proPanelVisible) {
                     previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
@@ -816,6 +815,7 @@ public class MainActivity extends AppCompatActivity {
                 Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
+                // ── Video Capture Setup ──
                 int fps = getFPS();
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
                         .setQualitySelector(QualitySelector.from(getQuality()))
@@ -825,7 +825,7 @@ public class MainActivity extends AppCompatActivity {
                         new androidx.camera.video.VideoCapture.Builder<>(recorderBuilder.build());
                 Camera2Interop.Extender<androidx.camera.video.VideoCapture<Recorder>> videoExtender =
                         new Camera2Interop.Extender<>(videoCaptureBuilder);
-                applyStabilizationToExtender(videoExtender);
+                applyCamera2Options(videoExtender);
 
                 android.util.Range<Integer> fpsRange = fps > 60
                         ? new android.util.Range<>(30, fps)
@@ -834,11 +834,14 @@ public class MainActivity extends AppCompatActivity {
 
                 videoCapture = videoCaptureBuilder.build();
 
-                // ImageCapture for time-lapse frame capture
-                imageCapture = new ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                        .build();
+                // ── Image Capture Setup (for Time-lapse) ──
+                ImageCapture.Builder imageCaptureBuilder = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY);
+                Camera2Interop.Extender<ImageCapture> imageExtender = new Camera2Interop.Extender<>(imageCaptureBuilder);
+                applyCamera2Options(imageExtender);
+                imageCapture = imageCaptureBuilder.build();
 
+                // ── Image Analysis Setup ──
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
@@ -908,14 +911,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    private void applyStabilizationToExtender(Camera2Interop.Extender<?> extender) {
-        if (currentStabMode == StabilizationMode.STEADY) {
+    private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
+        // Natural Look: Disable aggressive Android post-processing (sharpness/noise)
+        extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
+        extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
+
+        // Apply Stabilization if requested
+        if (currentStabMode == StabilizationMode.STEADY || currentStabMode == StabilizationMode.ULTRA) {
             extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
-        } else if (currentStabMode == StabilizationMode.ULTRA) {
-            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
-            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY);
         } else {
             extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
