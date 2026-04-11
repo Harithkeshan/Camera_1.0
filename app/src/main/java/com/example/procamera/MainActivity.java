@@ -19,6 +19,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.camera.camera2.interop.Camera2Interop;
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.CameraControl;
@@ -101,8 +102,8 @@ public class MainActivity extends AppCompatActivity {
     // Guidelines
     private GuidelinesOverlayView guidelinesOverlay;
     private android.widget.RadioGroup radioGroupGrid;
-    private android.widget.Switch switchStraighten;
-    private android.widget.Switch switchCenterMark;
+    private SwitchCompat switchStraighten;
+    private SwitchCompat switchCenterMark;
 
     // Sensor
     private android.hardware.SensorManager sensorManager;
