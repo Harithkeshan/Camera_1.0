@@ -912,17 +912,41 @@ public class MainActivity extends AppCompatActivity {
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
-        // Natural Look: Disable aggressive Android post-processing (sharpness/noise)
+        // 1. DISABLE ARTIFICIAL LOOK
+        // EDGE_MODE_OFF: Prevents the "white halos" around objects caused by digital sharpening.
         extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF);
+        // NOISE_REDUCTION_MODE_MINIMAL: Keeps natural film-like grain instead of a "muddy/plastic" look.
         extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL);
 
-        // Apply Stabilization if requested
+        // 2. ENABLE HARDWARE CORRECTIONS (Natural Improvement)
+        // Fixes purple/green fringing on high-contrast edges (Lens artifact)
+        extender.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
+                CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY);
+
+        // Fixes "Vignetting" (dark corners) caused by the physical lens structure
+        extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE,
+                CaptureRequest.SHADING_MODE_HIGH_QUALITY);
+
+        // Corrects "Hot Pixels" (stuck bright pixels) on the sensor during long exposures or heat
+        extender.setCaptureRequestOption(CaptureRequest.HOT_PIXEL_MODE,
+                CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY);
+
+        // 3. OPTIMIZE IMAGE DATA
+        // Ensures the most accurate mapping of sensor raw data to the final video frame
+        extender.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE,
+                CaptureRequest.TONEMAP_MODE_HIGH_QUALITY);
+
+        // 4. STABILIZATION LOGIC (Existing)
         if (currentStabMode == StabilizationMode.STEADY || currentStabMode == StabilizationMode.ULTRA) {
-            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
         } else {
-            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
-            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
         }
     }
 

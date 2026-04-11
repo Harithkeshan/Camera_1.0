@@ -144,16 +144,24 @@ public class GuidelinesOverlayView extends View {
     }
 
     private void drawGoldenTriangle(Canvas canvas, int w, int h) {
-        canvas.drawLine(0, h, w, 0, gridPaint);
-        float slope = (float) h / w;
-        float perpSlope = -1f / slope;
-        float x1 = w / (1 + slope * slope / (perpSlope * perpSlope));
-        float y1 = h - slope * x1;
-        canvas.drawLine(0, 0, x1, y1, gridPaint);
-        canvas.drawLine(w, h, w - x1, h - y1, gridPaint);
-        canvas.drawLine(0, 0, w, h, gridPaint);
-        canvas.drawLine(w, 0, 0, h - y1, gridPaint);
-        canvas.drawLine(0, h, x1, 0, gridPaint);
+        float wf = (float) w;
+        float hf = (float) h;
+        float d2 = wf * wf + hf * hf;
+
+        // Diagonal from top-left (0, 0) to bottom-right (w, h)
+        canvas.drawLine(0, 0, wf, hf, gridPaint);
+
+        // Perpendicular from top-right (w, 0) to the diagonal
+        // Intersection point: (w^3 / d2, w^2*h / d2)
+        float x1 = wf * wf * wf / d2;
+        float y1 = wf * wf * hf / d2;
+        canvas.drawLine(wf, 0, x1, y1, gridPaint);
+
+        // Perpendicular from bottom-left (0, h) to the diagonal
+        // Intersection point: (w*h^2 / d2, h^3 / d2)
+        float x2 = wf * hf * hf / d2;
+        float y2 = hf * hf * hf / d2;
+        canvas.drawLine(0, hf, x2, y2, gridPaint);
     }
 
     private void drawPhiGrid(Canvas canvas, int w, int h) {
@@ -171,36 +179,84 @@ public class GuidelinesOverlayView extends View {
     }
 
     private void drawFibonacciSpiral(Canvas canvas, int w, int h) {
-        float scale = Math.min(w, h);
-        float cx = w / 2f;
-        float cy = h / 2f;
-        float total = 21f;
-        float unit = scale / total;
+        float wf = (float) w;
+        float hf = (float) h;
+        float phi = 1.6180339f;
+
+        // Fit a golden rectangle into the available space, respecting orientation
+        float rw, rh;
+        boolean isPortrait = hf > wf;
+
+        if (isPortrait) {
+            // Fit portrait golden rectangle: height/width = phi
+            if (hf / wf > phi) {
+                rw = wf;
+                rh = wf * phi;
+            } else {
+                rh = hf;
+                rw = hf / phi;
+            }
+        } else {
+            // Fit landscape golden rectangle: width/height = phi
+            if (wf / hf > phi) {
+                rh = hf;
+                rw = hf * phi;
+            } else {
+                rw = wf;
+                rh = wf / phi;
+            }
+        }
+
+        float rx = (wf - rw) / 2f;
+        float ry = (hf - rh) / 2f;
+
         Paint spiralPaint = new Paint(gridPaint);
         spiralPaint.setColor(Color.argb(200, 255, 215, 0));
-        spiralPaint.setStrokeWidth(2.5f);
-        RectF rect = new RectF();
-        float x = cx - 13 * unit;
-        float y = cy - 8 * unit;
-        rect.set(x + 8 * unit, y + 5 * unit, x + 8 * unit + 13 * unit * 2, y + 5 * unit + 13 * unit * 2);
-        canvas.drawArc(rect, 180, 90, false, spiralPaint);
-        rect.set(x + 8 * unit, y, x + 8 * unit + 8 * unit * 2, y + 8 * unit * 2);
-        canvas.drawArc(rect, 270, 90, false, spiralPaint);
-        rect.set(x, y, x + 5 * unit * 2, y + 5 * unit * 2);
-        canvas.drawArc(rect, 0, 90, false, spiralPaint);
-        rect.set(x, y + 3 * unit, x + 3 * unit * 2, y + 3 * unit + 3 * unit * 2);
-        canvas.drawArc(rect, 90, 90, false, spiralPaint);
-        rect.set(x + 2 * unit, y + 3 * unit, x + 2 * unit + 2 * unit * 2, y + 3 * unit + 2 * unit * 2);
-        canvas.drawArc(rect, 180, 90, false, spiralPaint);
-        rect.set(x + 2 * unit, y + 4 * unit, x + 2 * unit + unit * 2, y + 4 * unit + unit * 2);
-        canvas.drawArc(rect, 270, 90, false, spiralPaint);
-        canvas.drawLine(x, y, x + 13 * unit, y, gridPaint);
-        canvas.drawLine(x, y, x, y + 8 * unit, gridPaint);
-        canvas.drawLine(x + 13 * unit, y, x + 13 * unit, y + 8 * unit, gridPaint);
-        canvas.drawLine(x, y + 8 * unit, x + 13 * unit, y + 8 * unit, gridPaint);
-        canvas.drawLine(x + 8 * unit, y, x + 8 * unit, y + 8 * unit, gridPaint);
-        canvas.drawLine(x + 8 * unit, y + 5 * unit, x + 13 * unit, y + 5 * unit, gridPaint);
-        canvas.drawLine(x + 8 * unit, y + 3 * unit, x + 13 * unit, y + 3 * unit, gridPaint);
+        spiralPaint.setStrokeWidth(3.0f);
+
+        RectF arcRect = new RectF();
+        float curX = rx, curY = ry, curW = rw, curH = rh;
+
+        // Shift the starting point for portrait to rotate the spiral 90 deg CW
+        int startStep = isPortrait ? 1 : 0;
+
+        for (int i = 0; i < 10; i++) {
+            int step = (i + startStep) % 4;
+            float squareSize;
+            switch (step) {
+                case 0: // Square on left
+                    squareSize = curH;
+                    arcRect.set(curX, curY, curX + 2 * squareSize, curY + 2 * squareSize);
+                    canvas.drawArc(arcRect, 180, 90, false, spiralPaint);
+                    canvas.drawRect(curX, curY, curX + squareSize, curY + squareSize, gridPaint);
+                    curX += squareSize;
+                    curW -= squareSize;
+                    break;
+                case 1: // Square on top
+                    squareSize = curW;
+                    arcRect.set(curX - squareSize, curY, curX + squareSize, curY + 2 * squareSize);
+                    canvas.drawArc(arcRect, 270, 90, false, spiralPaint);
+                    canvas.drawRect(curX, curY, curX + squareSize, curY + squareSize, gridPaint);
+                    curY += squareSize;
+                    curH -= squareSize;
+                    break;
+                case 2: // Square on right
+                    squareSize = curH;
+                    arcRect.set(curX + curW - 2 * squareSize, curY - squareSize, curX + curW, curY + squareSize);
+                    canvas.drawArc(arcRect, 0, 90, false, spiralPaint);
+                    canvas.drawRect(curX + curW - squareSize, curY, curX + curW, curY + squareSize, gridPaint);
+                    curW -= squareSize;
+                    break;
+                case 3: // Square on bottom
+                    squareSize = curW;
+                    arcRect.set(curX, curY + curH - 2 * squareSize, curX + 2 * squareSize, curY + curH);
+                    canvas.drawArc(arcRect, 90, 90, false, spiralPaint);
+                    canvas.drawRect(curX, curY + curH - squareSize, curX + squareSize, curY + curH, gridPaint);
+                    curH -= squareSize;
+                    break;
+            }
+            if (curW < 1f || curH < 1f) break;
+        }
     }
 
     private void drawStraighten(Canvas canvas, int w, int h) {
