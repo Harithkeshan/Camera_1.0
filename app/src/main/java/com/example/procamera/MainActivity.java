@@ -822,9 +822,14 @@ public class MainActivity extends AppCompatActivity {
                         .setQualitySelector(QualitySelector.from(getQuality()))
                         .setTargetVideoEncodingBitRate(fps > 60 ? 30_000_000 : 50_000_000);
 
-                androidx.camera.video.VideoCapture.Builder<Recorder> videoCaptureBuilder =
-                        new androidx.camera.video.VideoCapture.Builder<>(recorderBuilder.build());
-                Camera2Interop.Extender<androidx.camera.video.VideoCapture<Recorder>> videoExtender =
+                VideoCapture.Builder<Recorder> videoCaptureBuilder =
+                        new VideoCapture.Builder<>(recorderBuilder.build());
+
+                if (currentStabMode != StabilizationMode.OFF) {
+                    videoCaptureBuilder.setVideoStabilizationEnabled(true);
+                }
+
+                Camera2Interop.Extender<VideoCapture<Recorder>> videoExtender =
                         new Camera2Interop.Extender<>(videoCaptureBuilder);
                 applyCamera2Options(videoExtender);
 
@@ -937,18 +942,15 @@ public class MainActivity extends AppCompatActivity {
         extender.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE,
                 CaptureRequest.TONEMAP_MODE_HIGH_QUALITY);
 
-        // 4. STABILIZATION LOGIC (Existing)
-        if (currentStabMode == StabilizationMode.STEADY || currentStabMode == StabilizationMode.ULTRA) {
-            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
-        } else {
-            extender.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
-            extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
-        }
+        // 4. STABILIZATION
+        applyStabilization(extender);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void applyStabilization(Camera2Interop.Extender<?> extender) {
+        // Primary stabilization is now handled by CameraX's native API in startCamera().
+        // For 'ULTRA' mode, we can optionally layer Camera2's digital stabilization if supported,
+        // but for now, we rely on the native CameraX implementation for better stability.
     }
 
     private int getWBMode(int mode) {
