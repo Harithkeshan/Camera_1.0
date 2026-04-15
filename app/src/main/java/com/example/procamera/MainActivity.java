@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.animation.TranslateAnimation;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.PopupMenu;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -66,12 +67,13 @@ public class MainActivity extends AppCompatActivity {
     private Button btnRecord, btnPro, btnFlip;
 
     // Settings panel buttons
-    private Button btnWB, btnFocus, btnSettings;
+    private Button btnWB, btnFocus;
+    private ImageButton btnSettings;
 
-    private Button btnFlash;
+    private ImageButton btnFlash;
 
     // Stabilization
-    private Button btnStab;
+    private ImageButton btnStab;
 
     // Resolution buttons
     private Button btn1080p30, btn1080p24, btn1080p60, btn720p30, btn720p60, btn720p120;
@@ -292,8 +294,7 @@ public class MainActivity extends AppCompatActivity {
         btnFlash.setOnClickListener(v -> {
             flashOn = !flashOn;
             if (cameraControl != null) cameraControl.enableTorch(flashOn);
-            btnFlash.setBackgroundTintList(ContextCompat.getColorStateList(this,
-                    flashOn ? android.R.color.holo_orange_light : android.R.color.transparent));
+            btnFlash.setActivated(flashOn);
             tvStatus.setText("Flash: " + (flashOn ? "ON" : "OFF"));
         });
 
@@ -692,7 +693,7 @@ public class MainActivity extends AppCompatActivity {
         String label = "OFF";
         if (mode == StabilizationMode.STEADY) { iconRes = R.drawable.ic_stab_steady; label = "Steady"; }
         else if (mode == StabilizationMode.ULTRA) { iconRes = R.drawable.ic_stab_ultra; label = "Ultra Steady"; }
-        btnStab.setBackgroundResource(iconRes);
+        btnStab.setImageResource(iconRes);
         Toast.makeText(this, "Stabilization: " + label, Toast.LENGTH_SHORT).show();
         startCamera();
     }
