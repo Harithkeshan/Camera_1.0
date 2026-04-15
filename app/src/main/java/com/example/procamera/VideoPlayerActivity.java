@@ -5,7 +5,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Button;
-import android.widget.MediaController;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -14,11 +13,9 @@ import androidx.appcompat.app.AppCompatActivity;
 public class VideoPlayerActivity extends AppCompatActivity {
 
     private VideoView videoView;
-    private Button btnPlayPause, btnBack;
-    private TextView tvSlowMoLabel;
-    private Handler handler = new Handler(Looper.getMainLooper());
+    private Button btnPlayPause;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean isPlaying = false;
-    private float playbackSpeed = 1.0f;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,42 +24,42 @@ public class VideoPlayerActivity extends AppCompatActivity {
 
         videoView    = findViewById(R.id.videoView);
         btnPlayPause = findViewById(R.id.btnPlayPause);
-        btnBack      = findViewById(R.id.btnBack);
-        tvSlowMoLabel = findViewById(R.id.tvSlowMoLabel);
+        final Button btnBack = findViewById(R.id.btnBack);
+        final TextView tvSlowMoLabel = findViewById(R.id.tvSlowMoLabel);
 
         // Get data from intent
-        String videoUriString = getIntent().getStringExtra("videoUri");
-        int captureFps = getIntent().getIntExtra("captureFps", 30);
+        final String videoUriString = getIntent().getStringExtra("videoUri");
+        final int captureFps = getIntent().getIntExtra("captureFps", 30);
 
         // Calculate slow motion speed
-        // 60FPS → 0.5x, 120FPS → 0.25x
-        playbackSpeed = 30.0f / captureFps;
+        // 60FPS -> 0.5x, 120FPS -> 0.25x
+        final float playbackSpeed = 30.0f / (float) captureFps;
 
-        String speedLabel;
         if (captureFps == 120) {
-            speedLabel = "4x Slow Motion (120FPS)";
+            tvSlowMoLabel.setText(R.string.slow_mo_4x);
         } else if (captureFps == 60) {
-            speedLabel = "2x Slow Motion (60FPS)";
+            tvSlowMoLabel.setText(R.string.slow_mo_2x);
         } else {
-            speedLabel = "Normal Speed";
+            tvSlowMoLabel.setText(R.string.normal_speed);
         }
-        tvSlowMoLabel.setText(speedLabel);
 
         // Set video
-        Uri videoUri = Uri.parse(videoUriString);
-        videoView.setVideoURI(videoUri);
+        if (videoUriString != null) {
+            Uri videoUri = Uri.parse(videoUriString);
+            videoView.setVideoURI(videoUri);
+        }
 
         videoView.setOnPreparedListener(mp -> {
             // Set playback speed for slow motion
             mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(playbackSpeed));
             mp.start();
             isPlaying = true;
-            btnPlayPause.setText("⏸ Pause");
+            btnPlayPause.setText(R.string.video_pause);
         });
 
         videoView.setOnCompletionListener(mp -> {
             isPlaying = false;
-            btnPlayPause.setText("▶ Play");
+            btnPlayPause.setText(R.string.video_play);
         });
 
         // Play/Pause button
@@ -70,11 +67,11 @@ public class VideoPlayerActivity extends AppCompatActivity {
             if (isPlaying) {
                 videoView.pause();
                 isPlaying = false;
-                btnPlayPause.setText("▶ Play");
+                btnPlayPause.setText(R.string.video_play);
             } else {
                 videoView.start();
                 isPlaying = true;
-                btnPlayPause.setText("⏸ Pause");
+                btnPlayPause.setText(R.string.video_pause);
             }
         });
 
@@ -88,7 +85,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
         if (videoView != null && videoView.isPlaying()) {
             videoView.pause();
             isPlaying = false;
-            btnPlayPause.setText("▶ Play");
+            btnPlayPause.setText(R.string.video_play);
         }
     }
 
