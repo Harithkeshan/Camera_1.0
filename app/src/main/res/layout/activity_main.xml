@@ -351,7 +351,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_none"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"
+                    app:buttonTint="#FF5722"
                     android:checked="true"/>
 
                 <RadioButton
@@ -360,7 +360,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_rule_of_thirds"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"/>
+                    app:buttonTint="#FF5722"/>
 
                 <RadioButton
                     android:id="@+id/radioDiagonalPhi"
@@ -368,7 +368,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_diagonal_phi"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"/>
+                    app:buttonTint="#FF5722"/>
 
                 <RadioButton
                     android:id="@+id/radioGoldenTriangle"
@@ -376,7 +376,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_golden_triangle"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"/>
+                    app:buttonTint="#FF5722"/>
 
                 <RadioButton
                     android:id="@+id/radioPhiGrid"
@@ -384,7 +384,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_phi_grid"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"/>
+                    app:buttonTint="#FF5722"/>
 
                 <RadioButton
                     android:id="@+id/radioFibonacci"
@@ -392,7 +392,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/grid_fibonacci_spiral"
                     android:textColor="#FFFFFF"
-                    android:buttonTint="#FF5722"/>
+                    app:buttonTint="#FF5722"/>
 
             </RadioGroup>
 
@@ -417,8 +417,8 @@
                     android:id="@+id/switchStraighten"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:thumbTint="#FF5722"
-                    app:trackTint="#333333"/>
+                    app:thumbTint="@color/switch_thumb_selector"
+                    app:trackTint="@color/switch_track_selector"/>
             </LinearLayout>
 
             <LinearLayout
@@ -440,8 +440,8 @@
                     android:id="@+id/switchCenterMark"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:thumbTint="#FF5722"
-                    app:trackTint="#333333"/>
+                    app:thumbTint="@color/switch_thumb_selector"
+                    app:trackTint="@color/switch_track_selector"/>
             </LinearLayout>
 
             <!-- WHITE BALANCE Section -->
@@ -565,56 +565,75 @@
                 android:letterSpacing="0.1"
                 android:layout_marginBottom="8dp"/>
 
-            <LinearLayout
-                style="?android:attr/buttonBarStyle"
+            <HorizontalScrollView
+                android:id="@+id/tlScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:scrollbars="none"
                 android:layout_marginBottom="12dp">
 
-                <Button
-                    android:id="@+id/btnTLFast"
-                    style="?android:attr/buttonBarButtonStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:text="@string/tl_fast"
-                    android:textSize="11sp"
-                    android:backgroundTint="#333333"
-                    android:layout_marginEnd="4dp"/>
+                <LinearLayout
+                    style="?android:attr/buttonBarStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnTLNormal"
-                    style="?android:attr/buttonBarButtonStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:text="@string/tl_norm"
-                    android:textSize="11sp"
-                    android:backgroundTint="#333333"
-                    android:layout_marginEnd="4dp"/>
+                    <Button
+                        android:id="@+id/btnTLFast"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:minWidth="70dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tl_fast"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
 
-                <Button
-                    android:id="@+id/btnTLSlow"
-                    style="?android:attr/buttonBarButtonStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:text="@string/tl_slow"
-                    android:textSize="11sp"
-                    android:backgroundTint="#333333"
-                    android:layout_marginEnd="4dp"/>
+                    <Button
+                        android:id="@+id/btnTLNormal"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:minWidth="70dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tl_norm"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
 
-                <Button
-                    android:id="@+id/btnTLCustom"
-                    style="?android:attr/buttonBarButtonStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:text="@string/tl_cust"
-                    android:textSize="11sp"
-                    android:backgroundTint="#333333"/>
-            </LinearLayout>
+                    <Button
+                        android:id="@+id/btnTLSlow"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:minWidth="70dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tl_slow"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
+
+                    <Button
+                        android:id="@+id/btnTLCustom"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:minWidth="70dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tl_cust"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"/>
+                </LinearLayout>
+            </HorizontalScrollView>
 
             <!-- Custom Interval Row (Hidden by default) -->
             <LinearLayout

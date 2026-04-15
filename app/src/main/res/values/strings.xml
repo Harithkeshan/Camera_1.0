@@ -35,9 +35,9 @@
     <string name="fps_720p_120">720p 120</string>
     <string name="label_time_lapse">TIME-LAPSE</string>
     <string name="tl_fast">FAST</string>
-    <string name="tl_norm">NORM</string>
+    <string name="tl_norm">NORMAL</string>
     <string name="tl_slow">SLOW</string>
-    <string name="tl_cust">CUST</string>
+    <string name="tl_cust">CUSTOM</string>
     <string name="label_interval">Interval</string>
     <string name="desc_tl_interval_selector">Time-lapse interval selector</string>
     <string name="tl_interval_3s">3s</string>
