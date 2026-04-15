@@ -3,6 +3,7 @@ package com.example.procamera;
 import android.Manifest;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
@@ -275,6 +276,7 @@ public class MainActivity extends AppCompatActivity {
             ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE);
         }
 
+        loadPreferences();
         setupListeners();
     }
 
@@ -398,22 +400,28 @@ public class MainActivity extends AppCompatActivity {
 
         // ── Grid ──
         radioGroupGrid.setOnCheckedChangeListener((group, checkedId) -> {
-            if (checkedId == R.id.radioNone) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
-            else if (checkedId == R.id.radioRuleOfThirds) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
-            else if (checkedId == R.id.radioDiagonalPhi) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.DIAGONAL_PHI);
-            else if (checkedId == R.id.radioGoldenTriangle) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE);
-            else if (checkedId == R.id.radioPhiGrid) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.PHI_GRID);
-            else if (checkedId == R.id.radioFibonacci) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL);
+            GuidelinesOverlayView.GridType selectedType = GuidelinesOverlayView.GridType.NONE;
+            if (checkedId == R.id.radioRuleOfThirds) selectedType = GuidelinesOverlayView.GridType.RULE_OF_THIRDS;
+            else if (checkedId == R.id.radioDiagonalPhi) selectedType = GuidelinesOverlayView.GridType.DIAGONAL_PHI;
+            else if (checkedId == R.id.radioGoldenTriangle) selectedType = GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE;
+            else if (checkedId == R.id.radioPhiGrid) selectedType = GuidelinesOverlayView.GridType.PHI_GRID;
+            else if (checkedId == R.id.radioFibonacci) selectedType = GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL;
+
+            guidelinesOverlay.setGridType(selectedType);
+            savePreference("grid_type", selectedType.name());
         });
 
         switchStraighten.setOnCheckedChangeListener((btn, isChecked) -> {
             guidelinesOverlay.setShowStraighten(isChecked);
             if (isChecked) startSensorListening();
             else stopSensorListening();
+            savePreference("straighten", isChecked);
         });
 
-        switchCenterMark.setOnCheckedChangeListener((btn, isChecked) ->
-                guidelinesOverlay.setShowCenterMark(isChecked));
+        switchCenterMark.setOnCheckedChangeListener((btn, isChecked) -> {
+            guidelinesOverlay.setShowCenterMark(isChecked);
+            savePreference("center_mark", isChecked);
+        });
 
         // ── EXP slider ──
         seekExposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -1213,5 +1221,48 @@ public class MainActivity extends AppCompatActivity {
                 finish();
             }
         }
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Preferences
+    // ─────────────────────────────────────────────────────────
+
+    private void savePreference(String key, String value) {
+        SharedPreferences pref = getSharedPreferences("ProCameraPrefs", MODE_PRIVATE);
+        pref.edit().putString(key, value).apply();
+    }
+
+    private void savePreference(String key, boolean value) {
+        SharedPreferences pref = getSharedPreferences("ProCameraPrefs", MODE_PRIVATE);
+        pref.edit().putBoolean(key, value).apply();
+    }
+
+    private void loadPreferences() {
+        SharedPreferences pref = getSharedPreferences("ProCameraPrefs", MODE_PRIVATE);
+
+        // Grid Type
+        String gridTypeName = pref.getString("grid_type", GuidelinesOverlayView.GridType.NONE.name());
+        GuidelinesOverlayView.GridType gridType = GuidelinesOverlayView.GridType.valueOf(gridTypeName);
+        guidelinesOverlay.setGridType(gridType);
+
+        // Update RadioGroup UI
+        int radioId = R.id.radioNone;
+        if (gridType == GuidelinesOverlayView.GridType.RULE_OF_THIRDS) radioId = R.id.radioRuleOfThirds;
+        else if (gridType == GuidelinesOverlayView.GridType.DIAGONAL_PHI) radioId = R.id.radioDiagonalPhi;
+        else if (gridType == GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE) radioId = R.id.radioGoldenTriangle;
+        else if (gridType == GuidelinesOverlayView.GridType.PHI_GRID) radioId = R.id.radioPhiGrid;
+        else if (gridType == GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL) radioId = R.id.radioFibonacci;
+        radioGroupGrid.check(radioId);
+
+        // Straighten
+        boolean straighten = pref.getBoolean("straighten", false);
+        switchStraighten.setChecked(straighten);
+        guidelinesOverlay.setShowStraighten(straighten);
+        if (straighten) startSensorListening();
+
+        // Center Mark
+        boolean centerMark = pref.getBoolean("center_mark", false);
+        switchCenterMark.setChecked(centerMark);
+        guidelinesOverlay.setShowCenterMark(centerMark);
     }
 }
