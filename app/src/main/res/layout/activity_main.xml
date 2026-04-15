@@ -59,7 +59,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="1080p 30"
+            android:text="@string/status_1080p_30"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -73,7 +73,7 @@
             android:id="@+id/tvTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="00:00"
+            android:text="@string/timer_default"
             android:textColor="#FF0000"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -94,7 +94,7 @@
         app:backgroundTint="@null"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        android:contentDescription="Settings" />
+        android:contentDescription="@string/desc_settings" />
 
     <ImageButton
         android:id="@+id/btnFlash"
@@ -108,7 +108,7 @@
         app:backgroundTint="@null"
         app:layout_constraintTop_toBottomOf="@id/btnSettings"
         app:layout_constraintStart_toStartOf="parent"
-        android:contentDescription="Flash" />
+        android:contentDescription="@string/desc_flash" />
 
     <!-- Stabilization Button - Moved up -->
     <ImageButton
@@ -123,7 +123,7 @@
         app:backgroundTint="@null"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        android:contentDescription="Stabilization" />
+        android:contentDescription="@string/desc_stabilization" />
 
     <!-- EXP Slider - Right Side -->
     <LinearLayout
@@ -145,7 +145,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="EXP"
+            android:text="@string/label_exp"
             android:textColor="#FFFFFF"
             android:textSize="12sp"/>
 
@@ -159,13 +159,14 @@
             android:layout_marginTop="50dp"
             android:layout_marginBottom="60dp"
             android:layout_gravity="center_horizontal"
-            android:contentDescription="Exposure slider" />
+            android:contentDescription="@string/desc_exposure_slider" />
 
     </LinearLayout>
 
     <!-- Zoom Jump Buttons -->
     <LinearLayout
         android:id="@+id/zoomButtons"
+        style="?android:attr/buttonBarStyle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -178,20 +179,22 @@
 
         <Button
             android:id="@+id/btnZoom1"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="60dp"
             android:layout_height="36dp"
             android:layout_marginEnd="6dp"
             android:backgroundTint="#FF5722"
-            android:text="1×"
+            android:text="@string/zoom_1x"
             android:textColor="#FFFFFF"
             android:textSize="12sp"/>
 
         <Button
             android:id="@+id/btnZoom2"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="60dp"
             android:layout_height="36dp"
             android:backgroundTint="#333333"
-            android:text="2×"
+            android:text="@string/zoom_2x"
             android:textColor="#FFFFFF"
             android:textSize="12sp"/>
 
@@ -200,6 +203,7 @@
     <!-- Bottom Bar: PRO | REC | FLIP -->
     <LinearLayout
         android:id="@+id/bottomControls"
+        style="?android:attr/buttonBarStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -213,11 +217,12 @@
         <!-- PRO Button - Left -->
         <Button
             android:id="@+id/btnPro"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="55dp"
             android:layout_weight="1"
             android:backgroundTint="#333333"
-            android:text="PRO"
+            android:text="@string/label_pro"
             android:textColor="#FF5722"
             android:textStyle="bold"
             android:textSize="13sp"/>
@@ -225,18 +230,20 @@
         <!-- REC Button - Center -->
         <Button
             android:id="@+id/btnRecord"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="75dp"
             android:layout_height="75dp"
             android:layout_marginStart="24dp"
             android:layout_marginEnd="24dp"
             android:backgroundTint="#FF0000"
-            android:text="REC"
+            android:text="@string/label_rec"
             android:textColor="#FFFFFF"
             android:textStyle="bold"/>
 
         <!-- Flip Camera Button - Right -->
         <Button
             android:id="@+id/btnFlip"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="55dp"
             android:layout_weight="1"
@@ -246,7 +253,7 @@
             app:iconGravity="textStart"
             app:iconPadding="0dp"
             app:iconTint="#FFFFFF"
-            android:contentDescription="Flip Camera" />
+            android:contentDescription="@string/desc_flip_camera" />
 
     </LinearLayout>
 
@@ -290,7 +297,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="SETTINGS"
+                android:text="@string/label_settings"
                 android:textColor="#FF5722"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -302,7 +309,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="FOCUS"
+                android:text="@string/label_focus"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:letterSpacing="0.1"
@@ -313,7 +320,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:backgroundTint="#222222"
-                android:text="AF  —  Auto Focus"
+                android:text="@string/focus_auto"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:gravity="start|center_vertical"
@@ -325,7 +332,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="GRID OVERLAYS"
+                android:text="@string/label_grid_overlays"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:letterSpacing="0.1"
@@ -342,7 +349,7 @@
                     android:id="@+id/radioNone"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="None"
+                    android:text="@string/grid_none"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"
                     android:checked="true"/>
@@ -351,7 +358,7 @@
                     android:id="@+id/radioRuleOfThirds"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Rule of Thirds"
+                    android:text="@string/grid_rule_of_thirds"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"/>
 
@@ -359,7 +366,7 @@
                     android:id="@+id/radioDiagonalPhi"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Diagonal Phi Grid"
+                    android:text="@string/grid_diagonal_phi"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"/>
 
@@ -367,7 +374,7 @@
                     android:id="@+id/radioGoldenTriangle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Golden Triangle Grid"
+                    android:text="@string/grid_golden_triangle"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"/>
 
@@ -375,7 +382,7 @@
                     android:id="@+id/radioPhiGrid"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Phi Grid"
+                    android:text="@string/grid_phi_grid"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"/>
 
@@ -383,7 +390,7 @@
                     android:id="@+id/radioFibonacci"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Fibonacci Spiral"
+                    android:text="@string/grid_fibonacci_spiral"
                     android:textColor="#FFFFFF"
                     android:buttonTint="#FF5722"/>
 
@@ -402,7 +409,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Straighten"
+                    android:text="@string/label_straighten"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"/>
 
@@ -425,7 +432,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Center Mark"
+                    android:text="@string/label_center_mark"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"/>
 
@@ -441,7 +448,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="WHITE BALANCE"
+                android:text="@string/label_white_balance"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:letterSpacing="0.1"
@@ -452,7 +459,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:backgroundTint="#222222"
-                android:text="AUTO"
+                android:text="@string/wb_auto"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:layout_marginBottom="16dp"/>
@@ -461,7 +468,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="RESOLUTION &amp; FPS"
+                android:text="@string/label_resolution_fps"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:letterSpacing="0.1"
@@ -475,15 +482,17 @@
                 android:layout_marginBottom="24dp">
 
                 <LinearLayout
+                    style="?android:attr/buttonBarStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btn1080p30"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="1080p 30"
+                        android:text="@string/fps_1080p_30"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#FF5722"
@@ -491,9 +500,10 @@
 
                     <Button
                         android:id="@+id/btn1080p24"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="1080p 24"
+                        android:text="@string/fps_1080p_24"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#333333"
@@ -501,9 +511,10 @@
 
                     <Button
                         android:id="@+id/btn1080p60"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="1080p 60"
+                        android:text="@string/fps_1080p_60"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#333333"
@@ -511,9 +522,10 @@
 
                     <Button
                         android:id="@+id/btn720p30"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="720p 30"
+                        android:text="@string/fps_720p_30"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#333333"
@@ -521,9 +533,10 @@
 
                     <Button
                         android:id="@+id/btn720p60"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="720p 60"
+                        android:text="@string/fps_720p_60"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#333333"
@@ -531,9 +544,10 @@
 
                     <Button
                         android:id="@+id/btn720p120"
+                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
-                        android:text="720p 120"
+                        android:text="@string/fps_720p_120"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#333333"/>
@@ -545,13 +559,14 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TIME-LAPSE"
+                android:text="@string/label_time_lapse"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:letterSpacing="0.1"
                 android:layout_marginBottom="8dp"/>
 
             <LinearLayout
+                style="?android:attr/buttonBarStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
@@ -559,40 +574,44 @@
 
                 <Button
                     android:id="@+id/btnTLFast"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
                     android:layout_weight="1"
-                    android:text="FAST"
+                    android:text="@string/tl_fast"
                     android:textSize="11sp"
                     android:backgroundTint="#333333"
                     android:layout_marginEnd="4dp"/>
 
                 <Button
                     android:id="@+id/btnTLNormal"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
                     android:layout_weight="1"
-                    android:text="NORM"
+                    android:text="@string/tl_norm"
                     android:textSize="11sp"
                     android:backgroundTint="#333333"
                     android:layout_marginEnd="4dp"/>
 
                 <Button
                     android:id="@+id/btnTLSlow"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
                     android:layout_weight="1"
-                    android:text="SLOW"
+                    android:text="@string/tl_slow"
                     android:textSize="11sp"
                     android:backgroundTint="#333333"
                     android:layout_marginEnd="4dp"/>
 
                 <Button
                     android:id="@+id/btnTLCustom"
+                    style="?android:attr/buttonBarButtonStyle"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
                     android:layout_weight="1"
-                    android:text="CUST"
+                    android:text="@string/tl_cust"
                     android:textSize="11sp"
                     android:backgroundTint="#333333"/>
             </LinearLayout>
@@ -609,7 +628,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Interval"
+                    android:text="@string/label_interval"
                     android:textColor="#BBBBBB"
                     android:textSize="11sp"/>
 
@@ -628,13 +647,13 @@
                         android:progress="2"
                         android:thumbTint="#FF5722"
                         android:trackTint="#444444"
-                        android:contentDescription="Time-lapse interval selector" />
+                        android:contentDescription="@string/desc_tl_interval_selector" />
 
                     <TextView
                         android:id="@+id/tvTLCustomVal"
                         android:layout_width="35dp"
                         android:layout_height="wrap_content"
-                        android:text="3s"
+                        android:text="@string/tl_interval_3s"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp"
                         android:gravity="end"/>
@@ -645,7 +664,7 @@
                 android:id="@+id/tvTLHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Select a speed to begin."
+                android:text="@string/tl_hint_start"
                 android:textColor="#888888"
                 android:textSize="11sp"
                 android:layout_marginBottom="16dp"/>
@@ -654,7 +673,7 @@
                 android:id="@+id/btnTimeLapseRecord"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:text="▶  START TIME-LAPSE"
+                android:text="@string/btn_start_time_lapse"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:backgroundTint="#FF5722"
@@ -680,7 +699,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="MANUAL EXPOSURE"
+            android:text="@string/label_manual_exposure"
             android:textColor="#FF5722"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -697,7 +716,7 @@
             <TextView
                 android:layout_width="60dp"
                 android:layout_height="wrap_content"
-                android:text="ISO"
+                android:text="@string/label_iso"
                 android:textColor="#888888"
                 android:textSize="11sp"/>
 
@@ -710,13 +729,13 @@
                 android:progress="0"
                 android:thumbTint="#FF5722"
                 android:trackTint="#333333"
-                android:contentDescription="ISO selector" />
+                android:contentDescription="@string/desc_iso_selector" />
 
             <TextView
                 android:id="@+id/tvISO"
                 android:layout_width="40dp"
                 android:layout_height="wrap_content"
-                android:text="100"
+                android:text="@string/iso_100"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:gravity="end"/>
@@ -733,7 +752,7 @@
             <TextView
                 android:layout_width="60dp"
                 android:layout_height="wrap_content"
-                android:text="SHUTTER"
+                android:text="@string/label_shutter"
                 android:textColor="#888888"
                 android:textSize="11sp"/>
 
@@ -744,13 +763,13 @@
                 android:layout_weight="1"
                 android:thumbTint="#FF5722"
                 android:trackTint="#333333"
-                android:contentDescription="Shutter speed selector" />
+                android:contentDescription="@string/desc_shutter_selector" />
 
             <TextView
                 android:id="@+id/tvShutter"
                 android:layout_width="45dp"
                 android:layout_height="wrap_content"
-                android:text="1/30"
+                android:text="@string/shutter_1_30"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:gravity="end"/>
