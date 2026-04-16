@@ -22,7 +22,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.camera.camera2.interop.Camera2CameraControl;
 import androidx.camera.camera2.interop.Camera2Interop;
+import androidx.camera.camera2.interop.CaptureRequestOptions;
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.CameraControl;
 import androidx.camera.core.CameraInfo;
@@ -97,9 +99,8 @@ public class MainActivity extends AppCompatActivity {
     private CameraInfo cameraInfo;
 
     // Face detection
-    private FaceDetector faceDetector;
+    private FaceDetectionAnalyzer faceDetectionAnalyzer;
     private ExecutorService cameraExecutor;
-    private int frameSkipCounter = 0;
     private boolean manualFocusActive = false;
 
     // Guidelines
@@ -262,12 +263,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Face detector
-        FaceDetectorOptions options = new FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                .setMinFaceSize(0.15f)
-                .build();
-        faceDetector = FaceDetection.getClient(options);
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         if (allPermissionsGranted()) {
@@ -380,7 +375,7 @@ public class MainActivity extends AppCompatActivity {
             wbMode = (wbMode + 1) % wbModes.length;
             btnWB.setText(wbModes[wbMode]);
             tvStatus.setText("WB: " + wbModes[wbMode]);
-            startCamera();
+            updateCameraDynamicOptions();
         });
 
         // ── Focus ──
@@ -450,7 +445,7 @@ public class MainActivity extends AppCompatActivity {
                 tvISO.setText(String.valueOf(currentISO));
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { startCamera(); }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { updateCameraDynamicOptions(); }
         });
 
         // ── Shutter speed slider ──
@@ -464,7 +459,7 @@ public class MainActivity extends AppCompatActivity {
                 tvShutter.setText("1/" + shutterValues[progress]);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { startCamera(); }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { updateCameraDynamicOptions(); }
         });
 
         // ── Pinch-to-zoom + tap-to-focus ──
@@ -613,7 +608,7 @@ public class MainActivity extends AppCompatActivity {
         tvShutter.setText("1/30");
         currentISO = 100;
         currentShutterNs = 33_333_333L;
-        startCamera();
+        updateCameraDynamicOptions();
         tvStatus.setText("Auto");
     }
 
@@ -643,6 +638,7 @@ public class MainActivity extends AppCompatActivity {
         dimOverlay.setVisibility(android.view.View.GONE);
         proPanelVisible = true;
         btnPro.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.holo_orange_dark));
+        updateCameraDynamicOptions();
     }
 
     @Override
@@ -812,15 +808,6 @@ public class MainActivity extends AppCompatActivity {
                 Preview.Builder previewBuilder = new Preview.Builder();
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
                 applyCamera2Options(previewExtender);
-                previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
-
-                if (proPanelVisible) {
-                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
-                    previewExtender.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, currentISO);
-                    previewExtender.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, currentShutterNs);
-                } else {
-                    previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
-                }
 
                 Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
@@ -860,42 +847,35 @@ public class MainActivity extends AppCompatActivity {
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
-                    frameSkipCounter++;
-                    if (frameSkipCounter % 5 != 0) { imageProxy.close(); return; }
+                    if (faceDetectionAnalyzer == null) {
+                        faceDetectionAnalyzer = new FaceDetectionAnalyzer(new FaceDetectionAnalyzer.FaceDetectionListener() {
+                            @Override
+                            public void onFacesDetected(java.util.List<com.google.mlkit.vision.face.Face> faces, int width, int height) {
+                                faceOverlay.setFaces(faces, width, height, isFrontCamera);
+                                if (!faces.isEmpty() && autoFocus && cameraControl != null && !manualFocusActive) {
+                                    com.google.mlkit.vision.face.Face firstFace = faces.get(0);
+                                    android.graphics.Rect bounds = firstFace.getBoundingBox();
+                                    tapToFocus(
+                                            bounds.centerX() / (float) width * previewView.getWidth(),
+                                            bounds.centerY() / (float) height * previewView.getHeight()
+                                    );
+                                }
+                            }
 
-                    // Feed luma to time-lapse manager for smooth exposure ramping
-                    android.media.Image lumaImg = imageProxy.getImage();
-                    if (lumaImg != null && timeLapseManager != null) {
-                        java.nio.ByteBuffer yPlane = lumaImg.getPlanes()[0].getBuffer();
-                        long sum = 0;
-                        int count = 0;
-                        while (yPlane.hasRemaining()) {
-                            sum += (yPlane.get() & 0xFF);
-                            count++;
-                            if (yPlane.remaining() > 16)
-                                yPlane.position(yPlane.position() + Math.min(15, yPlane.remaining()));
-                        }
-                        if (count > 0) timeLapseManager.feedLuma((double) sum / count);
+                            @Override
+                            public void onFaceDetectionFailed(Exception e) {
+                                faceOverlay.clearFaces();
+                            }
+                        });
                     }
 
-                    android.media.Image mediaImage = imageProxy.getImage();
-                    if (mediaImage != null) {
-                        InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
-                        faceDetector.process(image)
-                                .addOnSuccessListener(faces -> {
-                                    faceOverlay.setFaces(faces, imageProxy.getWidth(), imageProxy.getHeight(), isFrontCamera);
-                                    if (!faces.isEmpty() && autoFocus && cameraControl != null && !manualFocusActive) {
-                                        Face firstFace = faces.get(0);
-                                        android.graphics.Rect bounds = firstFace.getBoundingBox();
-                                        tapToFocus(
-                                                bounds.centerX() / (float) imageProxy.getWidth() * previewView.getWidth(),
-                                                bounds.centerY() / (float) imageProxy.getHeight() * previewView.getHeight()
-                                        );
-                                    }
-                                })
-                                .addOnFailureListener(e -> faceOverlay.clearFaces())
-                                .addOnCompleteListener(task -> imageProxy.close());
-                    } else imageProxy.close();
+                    // Feed luma to time-lapse manager for smooth exposure ramping
+                    if (timeLapseManager != null) {
+                        timeLapseManager.processImageForLuma(imageProxy);
+                    }
+
+                    // Delegate to face detection analyzer
+                    faceDetectionAnalyzer.analyze(imageProxy);
                 });
 
                 CameraSelector cameraSelector = isFrontCamera
@@ -908,6 +888,9 @@ public class MainActivity extends AppCompatActivity {
                 cameraControl = camera.getCameraControl();
                 cameraInfo    = camera.getCameraInfo();
                 cameraControl.enableTorch(flashOn);
+
+                // Apply dynamic options (WB, ISO, Shutter)
+                updateCameraDynamicOptions();
 
                 // Keep time-lapse manager in sync with new camera refs
                 if (timeLapseManager != null) {
@@ -960,6 +943,28 @@ public class MainActivity extends AppCompatActivity {
         // Primary stabilization is now handled by CameraX's native API in startCamera().
         // For 'ULTRA' mode, we can optionally layer Camera2's digital stabilization if supported,
         // but for now, we rely on the native CameraX implementation for better stability.
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void updateCameraDynamicOptions() {
+        if (cameraControl == null) return;
+
+        Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+        CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+
+        // White Balance
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
+
+        // Manual Exposure (ISO/Shutter)
+        if (proPanelVisible) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+            builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, currentISO);
+            builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, currentShutterNs);
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+        }
+
+        camera2CameraControl.setCaptureRequestOptions(builder.build());
     }
 
     private int getWBMode(int mode) {
@@ -1206,7 +1211,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         cameraExecutor.shutdown();
-        faceDetector.close();
+        if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.stop();
         stopSensorListening();
         if (timeLapseManager != null) timeLapseManager.release();
     }

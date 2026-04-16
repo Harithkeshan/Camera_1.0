@@ -5,7 +5,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
-import android.media.ExifInterface;
+import androidx.exifinterface.media.ExifInterface;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -21,6 +21,11 @@ import androidx.camera.core.ExposureState;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.camera.core.ExperimentalGetImage;
+import androidx.camera.core.ImageProxy;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
@@ -35,7 +40,6 @@ import java.util.concurrent.Executors;
 
 /**
  * TimeLapseManager
- *
  * Handles the full time-lapse pipeline:
  *   1. Captures JPEG frames at a chosen interval using CameraX ImageCapture
  *   2. Gently ramps exposure compensation between frames (Samsung-style AE smoothing)
@@ -46,6 +50,36 @@ import java.util.concurrent.Executors;
 public class TimeLapseManager {
 
     private static final String TAG = "TimeLapseManager";
+
+    /**
+     * Processes the image for luma analysis using a subsampled loop for efficiency.
+     * NOTE: Does NOT close the imageProxy; caller is responsible.
+     */
+    @OptIn(markerClass = ExperimentalGetImage.class)
+    public void processImageForLuma(@NonNull ImageProxy imageProxy) {
+        if (!isRecording) return;
+
+        android.media.Image lumaImg = imageProxy.getImage();
+        if (lumaImg != null) {
+            java.nio.ByteBuffer yPlane = lumaImg.getPlanes()[0].getBuffer();
+            int width = imageProxy.getWidth();
+            int height = imageProxy.getHeight();
+            int rowStride = lumaImg.getPlanes()[0].getRowStride();
+            
+            long sum = 0;
+            int count = 0;
+            
+            // Subsample every 16th pixel both horizontally and vertically
+            // This reduces the number of reads by 256x, which is much safer for the analysis thread.
+            for (int y = 0; y < height; y += 16) {
+                for (int x = 0; x < width; x += 16) {
+                    sum += (yPlane.get(y * rowStride + x) & 0xFF);
+                    count++;
+                }
+            }
+            if (count > 0) feedLuma((double) sum / count);
+        }
+    }
 
     // ── Interval presets (milliseconds) ──────────────────────────
     public static final int INTERVAL_FAST   = 1_000;   // 1 sec  → 30× faster
@@ -77,7 +111,6 @@ public class TimeLapseManager {
 
     // Exposure ramping
     private int    targetExposureIndex = 0;
-    private int    currentExposureIndex = 0;
 
     // Frame counter for UI updates
     private int frameCount = 0;
@@ -138,10 +171,6 @@ public class TimeLapseManager {
         return isRecording;
     }
 
-    public int getFrameCount() {
-        return frameCount;
-    }
-
     /**
      * Returns the hint string shown below the interval buttons.
      * e.g. "Every 3 sec · 90× faster"
@@ -175,8 +204,7 @@ public class TimeLapseManager {
         if (cameraInfo != null) {
             ExposureState es = cameraInfo.getExposureState();
             if (es.isExposureCompensationSupported()) {
-                currentExposureIndex = es.getExposureCompensationIndex();
-                targetExposureIndex  = currentExposureIndex;
+                targetExposureIndex = es.getExposureCompensationIndex();
             }
         }
 
@@ -184,6 +212,7 @@ public class TimeLapseManager {
     }
 
     /** Stops capturing and triggers stitching */
+    @SuppressWarnings("BusyWait")
     public void stop() {
         if (!isRecording) return;
         isRecording = false;
@@ -381,6 +410,7 @@ public class TimeLapseManager {
             muxer = null;
 
             Uri savedUri = copyToGallery(outputFile, "TL_" + timestamp + ".mp4");
+            //noinspection ResultOfMethodCallIgnored
             outputFile.delete();
             cleanupFrames();
             mainHandler.post(() -> { if (callback != null) callback.onComplete(savedUri); });
@@ -435,6 +465,7 @@ public class TimeLapseManager {
         return cropped;
     }
 
+    @SuppressWarnings("deprecation")
     private int findWorkingAvcEncoder(String[] encoderNameHolder) {
         int[] preferredFormats = {
                 android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
@@ -472,6 +503,7 @@ public class TimeLapseManager {
         return android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar;
     }
 
+    @SuppressWarnings("deprecation")
     private void bitmapToYuv(Bitmap bmp, ByteBuffer out, int width, int height, int colorFormat) {
         int[] argb = new int[width * height];
         bmp.getPixels(argb, 0, width, 0, 0, width, height);
@@ -487,10 +519,10 @@ public class TimeLapseManager {
                 int r = (px >> 16) & 0xff;
                 int g = (px >>  8) & 0xff;
                 int b =  px        & 0xff;
-                yArr[yIdx++] = (byte) Math.max(0, Math.min(255, ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
+                yArr[yIdx++] = (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
                 if (row % 2 == 0 && col % 2 == 0) {
-                    uArr[uvIdx] = (byte) Math.max(0, Math.min(255, ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128));
-                    vArr[uvIdx] = (byte) Math.max(0, Math.min(255, ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128));
+                    uArr[uvIdx] = (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
+                    vArr[uvIdx] = (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
                     uvIdx++;
                 }
             }
@@ -563,9 +595,15 @@ public class TimeLapseManager {
     }
 
     private void cleanupFrames() {
-        for (File f : capturedFrames) f.delete();
+        for (File f : capturedFrames) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
         capturedFrames.clear();
-        if (framesDir != null) framesDir.delete();
+        if (framesDir != null) {
+            //noinspection ResultOfMethodCallIgnored
+            framesDir.delete();
+        }
     }
 
     public void release() {

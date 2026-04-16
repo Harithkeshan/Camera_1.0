@@ -41,10 +41,12 @@
     <!-- Top Status Bar - Moved to absolute top -->
     <LinearLayout
         android:id="@+id/statusBar"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="36dp"
@@ -173,27 +175,27 @@
         android:layout_marginBottom="8dp"
         android:padding="6dp"
         android:gravity="center"
-        app:layout_constraintBottom_toTopOf="@id/bottomControls"
+        app:layout_constraintBottom_toTopOf="@+id/proPanel"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnZoom1"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="60dp"
             android:layout_height="36dp"
             android:layout_marginEnd="6dp"
-            android:backgroundTint="#FF5722"
+            app:backgroundTint="#FF5722"
             android:text="@string/zoom_1x"
             android:textColor="#FFFFFF"
             android:textSize="12sp"/>
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnZoom2"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="60dp"
             android:layout_height="36dp"
-            android:backgroundTint="#333333"
+            app:backgroundTint="#333333"
             android:text="@string/zoom_2x"
             android:textColor="#FFFFFF"
             android:textSize="12sp"/>
@@ -204,7 +206,7 @@
     <LinearLayout
         android:id="@+id/bottomControls"
         style="?android:attr/buttonBarStyle"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
@@ -215,39 +217,39 @@
         app:layout_constraintEnd_toEndOf="parent">
 
         <!-- PRO Button - Left -->
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPro"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="55dp"
             android:layout_weight="1"
-            android:backgroundTint="#333333"
+            app:backgroundTint="#333333"
             android:text="@string/label_pro"
             android:textColor="#FF5722"
             android:textStyle="bold"
             android:textSize="13sp"/>
 
         <!-- REC Button - Center -->
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRecord"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="75dp"
             android:layout_height="75dp"
             android:layout_marginStart="24dp"
             android:layout_marginEnd="24dp"
-            android:backgroundTint="#FF0000"
+            app:backgroundTint="#FF0000"
             android:text="@string/label_rec"
             android:textColor="#FFFFFF"
             android:textStyle="bold"/>
 
         <!-- Flip Camera Button - Right -->
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnFlip"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="55dp"
             android:layout_weight="1"
-            android:backgroundTint="#333333"
+            app:backgroundTint="#333333"
             app:icon="@android:drawable/ic_menu_rotate"
             app:iconSize="28dp"
             app:iconGravity="textStart"
@@ -707,13 +709,15 @@
     <!-- ═══════════════════════════════════════════ -->
     <LinearLayout
         android:id="@+id/proPanel"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="#EE111111"
         android:padding="16dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent">
+        app:layout_constraintBottom_toTopOf="@id/bottomControls"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <TextView
             android:layout_width="wrap_content"
