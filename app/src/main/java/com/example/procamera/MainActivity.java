@@ -47,12 +47,6 @@ import androidx.camera.view.PreviewView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.face.Face;
-import com.google.mlkit.vision.face.FaceDetection;
-import com.google.mlkit.vision.face.FaceDetector;
-import com.google.mlkit.vision.face.FaceDetectorOptions;
-
 import com.google.common.util.concurrent.ListenableFuture;
 
 import java.text.SimpleDateFormat;
@@ -263,6 +257,9 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        // Face detection analyzer
+        faceDetectionAnalyzer = new FaceDetectionAnalyzer();
+
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         if (allPermissionsGranted()) {
@@ -381,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
         // ── Focus ──
         btnFocus.setOnClickListener(v -> {
             autoFocus = !autoFocus;
+            if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setAutoFocusEnabled(autoFocus);
             if (autoFocus) {
                 btnFocus.setText("AF  —  Auto Focus");
                 btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
@@ -491,9 +489,13 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(this, "Focus Locked!", Toast.LENGTH_SHORT).show();
                     } else if (!scaleGestureDetector.isInProgress()) {
                         manualFocusActive = true;
+                        if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(true);
                         tapToFocus(event.getX(), event.getY());
                         tvStatus.setText("Focusing...");
-                        timerHandler.postDelayed(() -> manualFocusActive = false, 3000);
+                        timerHandler.postDelayed(() -> {
+                            manualFocusActive = false;
+                            if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(false);
+                        }, 3000);
                     }
                 }
             }
@@ -520,9 +522,8 @@ public class MainActivity extends AppCompatActivity {
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 tlCustomIntervalSec = progress + 1;
                 tvTLCustomVal.setText(tlCustomIntervalSec + "s");
-                tvTLHint.setText(TimeLapseManager.getHint(
-                        TimeLapseManager.TLMode.CUSTOM, tlCustomIntervalSec * 1000));
                 timeLapseManager.setCustomIntervalSeconds(tlCustomIntervalSec);
+                tvTLHint.setText(timeLapseManager.getHint());
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -582,7 +583,7 @@ public class MainActivity extends AppCompatActivity {
         btnTimeLapseRecord.setVisibility(android.view.View.VISIBLE);
         btnTimeLapseRecord.setBackgroundTintList(orange);
 
-        tvTLHint.setText(TimeLapseManager.getHint(mode, tlCustomIntervalSec * 1000));
+        tvTLHint.setText(timeLapseManager.getHint());
     }
 
     // ─────────────────────────────────────────────────────────
@@ -846,35 +847,21 @@ public class MainActivity extends AppCompatActivity {
                 // ── Image Analysis Setup ──
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
+
+                // Configure face detection analyzer with current state
+                faceDetectionAnalyzer.setUiComponents(faceOverlay, previewView);
+                faceDetectionAnalyzer.setCameraControl(cameraControl);
+                faceDetectionAnalyzer.setAutoFocusEnabled(autoFocus);
+                faceDetectionAnalyzer.setManualFocusActive(manualFocusActive);
+                faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
+
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
-                    if (faceDetectionAnalyzer == null) {
-                        faceDetectionAnalyzer = new FaceDetectionAnalyzer(new FaceDetectionAnalyzer.FaceDetectionListener() {
-                            @Override
-                            public void onFacesDetected(java.util.List<com.google.mlkit.vision.face.Face> faces, int width, int height) {
-                                faceOverlay.setFaces(faces, width, height, isFrontCamera);
-                                if (!faces.isEmpty() && autoFocus && cameraControl != null && !manualFocusActive) {
-                                    com.google.mlkit.vision.face.Face firstFace = faces.get(0);
-                                    android.graphics.Rect bounds = firstFace.getBoundingBox();
-                                    tapToFocus(
-                                            bounds.centerX() / (float) width * previewView.getWidth(),
-                                            bounds.centerY() / (float) height * previewView.getHeight()
-                                    );
-                                }
-                            }
-
-                            @Override
-                            public void onFaceDetectionFailed(Exception e) {
-                                faceOverlay.clearFaces();
-                            }
-                        });
-                    }
-
-                    // Feed luma to time-lapse manager for smooth exposure ramping
+                    // 1. Feed luma to time-lapse manager for smooth exposure ramping
                     if (timeLapseManager != null) {
                         timeLapseManager.processImageForLuma(imageProxy);
                     }
 
-                    // Delegate to face detection analyzer
+                    // 2. Delegate to face detection analyzer (closes imageProxy)
                     faceDetectionAnalyzer.analyze(imageProxy);
                 });
 

@@ -175,12 +175,27 @@ public class TimeLapseManager {
      * Returns the hint string shown below the interval buttons.
      * e.g. "Every 3 sec · 90× faster"
      */
-    public static String getHint(TLMode mode, int customIntervalMs) {
+    public TLMode getMode() {
+        return currentMode;
+    }
+
+    public int getCustomIntervalMs() {
+        return customInterval;
+    }
+
+    public int getFrameCount() {
+        return frameCount;
+    }
+
+    /**
+     * Returns the hint string shown below the interval buttons based on current state.
+     */
+    public String getHint() {
         int intervalSec;
-        switch (mode) {
+        switch (currentMode) {
             case FAST:   intervalSec = 1;  break;
             case SLOW:   intervalSec = 10; break;
-            case CUSTOM: intervalSec = customIntervalMs / 1000; break;
+            case CUSTOM: intervalSec = customInterval / 1000; break;
             default:     intervalSec = 3;  break; // NORMAL
         }
         int multiplier = intervalSec * OUTPUT_FPS;

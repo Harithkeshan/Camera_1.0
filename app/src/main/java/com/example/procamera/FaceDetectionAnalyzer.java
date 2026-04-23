@@ -2,9 +2,14 @@ package com.example.procamera;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
+import androidx.camera.core.CameraControl;
 import androidx.camera.core.ExperimentalGetImage;
+import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.MeteringPointFactory;
+import androidx.camera.view.PreviewView;
 
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.face.Face;
@@ -22,11 +27,18 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
     }
 
     private final FaceDetector faceDetector;
-    private final FaceDetectionListener listener;
+    private FaceDetectionListener listener;
     private int frameSkipCounter = 0;
 
-    public FaceDetectionAnalyzer(FaceDetectionListener listener) {
-        this.listener = listener;
+    // UI and Camera dependencies for self-contained logic
+    private FaceOverlayView faceOverlay;
+    private PreviewView previewView;
+    private CameraControl cameraControl;
+    private boolean autoFocusEnabled = true;
+    private boolean manualFocusActive = false;
+    private boolean isFrontCamera = false;
+
+    public FaceDetectionAnalyzer() {
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setMinFaceSize(0.15f)
@@ -34,10 +46,36 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         this.faceDetector = FaceDetection.getClient(options);
     }
 
+    public void setListener(FaceDetectionListener listener) {
+        this.listener = listener;
+    }
+
+    public void setUiComponents(FaceOverlayView faceOverlay, PreviewView previewView) {
+        this.faceOverlay = faceOverlay;
+        this.previewView = previewView;
+    }
+
+    public void setCameraControl(CameraControl cameraControl) {
+        this.cameraControl = cameraControl;
+    }
+
+    public void setAutoFocusEnabled(boolean enabled) {
+        this.autoFocusEnabled = enabled;
+    }
+
+    public void setManualFocusActive(boolean active) {
+        this.manualFocusActive = active;
+    }
+
+    public void setFrontCamera(boolean frontCamera) {
+        isFrontCamera = frontCamera;
+    }
+
     @Override
     @OptIn(markerClass = ExperimentalGetImage.class)
     public void analyze(@NonNull ImageProxy imageProxy) {
         frameSkipCounter++;
+        // Skip 4 out of 5 frames to save CPU
         if (frameSkipCounter % 5 != 0) {
             imageProxy.close();
             return;
@@ -48,19 +86,51 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
             InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
             faceDetector.process(image)
                     .addOnSuccessListener(faces -> {
+                        int width = imageProxy.getWidth();
+                        int height = imageProxy.getHeight();
+
+                        // 1. Notify listener if any
                         if (listener != null) {
-                            listener.onFacesDetected(faces, imageProxy.getWidth(), imageProxy.getHeight());
+                            listener.onFacesDetected(faces, width, height);
+                        }
+
+                        // 2. Update Overlay
+                        if (faceOverlay != null) {
+                            faceOverlay.setFaces(faces, width, height, isFrontCamera);
+                        }
+
+                        // 3. Handle Auto Focus on first face
+                        if (!faces.isEmpty() && autoFocusEnabled && cameraControl != null && !manualFocusActive) {
+                            Face firstFace = faces.get(0);
+                            android.graphics.Rect bounds = firstFace.getBoundingBox();
+                            tapToFocus(
+                                    bounds.centerX() / (float) width,
+                                    bounds.centerY() / (float) height
+                            );
                         }
                     })
                     .addOnFailureListener(e -> {
                         if (listener != null) {
                             listener.onFaceDetectionFailed(e);
                         }
+                        if (faceOverlay != null) {
+                            faceOverlay.clearFaces();
+                        }
                     })
                     .addOnCompleteListener(task -> imageProxy.close());
         } else {
             imageProxy.close();
         }
+    }
+
+    private void tapToFocus(float normalizedX, float normalizedY) {
+        if (previewView == null || cameraControl == null) return;
+        
+        // Convert normalized coordinates (from image analysis) to preview view coordinates
+        MeteringPointFactory factory = previewView.getMeteringPointFactory();
+        MeteringPoint point = factory.createPoint(normalizedX * previewView.getWidth(), normalizedY * previewView.getHeight());
+        FocusMeteringAction action = new FocusMeteringAction.Builder(point).build();
+        cameraControl.startFocusAndMetering(action);
     }
 
     public void stop() {
