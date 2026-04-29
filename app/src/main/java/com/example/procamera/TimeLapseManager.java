@@ -4,7 +4,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import androidx.exifinterface.media.ExifInterface;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
@@ -117,6 +119,13 @@ public class TimeLapseManager {
 
     // Tracks whether a takePicture() call is currently in progress
     private volatile boolean captureInFlight = false;
+
+    // ── Reusable buffers for stitching optimization ─────────────
+    private int[]  argbBuf;
+    private byte[] yArr, uArr, vArr;
+    private Bitmap targetBitmap;
+    private Canvas targetCanvas;
+    private Paint  targetPaint;
 
     // ── Callback interface ───────────────────────────────────────
     public interface Callback {
@@ -338,7 +347,15 @@ public class TimeLapseManager {
         MediaMuxer muxer   = null;
 
         try {
-            // ── 1. Get orientation and dimensions from first valid frame ──
+            // Target 9:16 portrait
+            int width = 1080;
+            int height = 1920;
+            float targetRatio = 9f / 16f;
+
+            // Prepare reusable stitching assets
+            prepareStitchingAssets(width, height);
+
+            // ── 1. Get rotation from first frame ──
             ExifInterface exif = new ExifInterface(capturedFrames.get(0).getAbsolutePath());
             int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
             int rotationDegrees = 0;
@@ -348,20 +365,15 @@ public class TimeLapseManager {
                 case ExifInterface.ORIENTATION_ROTATE_270: rotationDegrees = 270; break;
             }
 
-            // Target 9:16 portrait (matches PreviewView with fillCenter)
-            int width = 1080;
-            int height = 1920;
-            float targetRatio = 9f / 16f;
-
             // ── 2. Find a working encoder + YUV color format ──
             String[] encoderNameHolder = {null};
             int colorFormat = findWorkingAvcEncoder(encoderNameHolder);
             String encoderName = encoderNameHolder[0];
-            Log.d(TAG, "Configuring encoder=" + encoderName + " colorFormat=" + colorFormat + " resolution=" + width + "x" + height);
+            Log.d(TAG, "Stitching using " + encoderName + " at " + width + "x" + height);
 
             MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000); // 8 Mbps
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 10_000_000); // High quality 10Mbps
             format.setInteger(MediaFormat.KEY_FRAME_RATE, OUTPUT_FPS);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
 
@@ -369,8 +381,7 @@ public class TimeLapseManager {
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             encoder.start();
 
-            muxer = new MediaMuxer(outputFile.getAbsolutePath(),
-                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            muxer = new MediaMuxer(outputFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
             boolean[] muxerStarted = {false};
@@ -379,38 +390,39 @@ public class TimeLapseManager {
             long frameDurationUs = 1_000_000L / OUTPUT_FPS;
             long presentationUs  = 0;
 
+            BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
+
             // ── 3. Feed each frame ────────────
             for (File frameFile : capturedFrames) {
                 if (!frameFile.exists() || frameFile.length() == 0) continue;
                 
-                Bitmap bmp = BitmapFactory.decodeFile(frameFile.getAbsolutePath());
-                if (bmp == null) continue;
+                // Optimized Decode: Use inSampleSize to decode only what we need
+                decodeOptions.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(frameFile.getAbsolutePath(), decodeOptions);
+                decodeOptions.inSampleSize = calculateInSampleSize(decodeOptions, width, height);
+                decodeOptions.inJustDecodeBounds = false;
                 
-                // Correct orientation and center-crop to 9:16
-                bmp = processBitmapForTimeLapse(bmp, rotationDegrees, targetRatio);
+                Bitmap srcBmp = BitmapFactory.decodeFile(frameFile.getAbsolutePath(), decodeOptions);
+                if (srcBmp == null) continue;
                 
-                // Final scale to exact encoder dimensions
-                if (bmp.getWidth() != width || bmp.getHeight() != height) {
-                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, width, height, true);
-                    bmp.recycle();
-                    bmp = scaled;
-                }
+                // Efficient Draw: Rotate/Crop/Scale in one single hardware-accelerated draw call
+                drawProcessedFrame(srcBmp, rotationDegrees, width, height);
+                srcBmp.recycle();
 
                 int inputIndex = encoder.dequeueInputBuffer(10_000);
                 if (inputIndex >= 0) {
                     ByteBuffer inputBuf = encoder.getInputBuffer(inputIndex);
                     if (inputBuf != null) {
                         inputBuf.clear();
-                        bitmapToYuv(bmp, inputBuf, width, height, colorFormat);
+                        bitmapToYuvOptimized(targetBitmap, inputBuf, width, height, colorFormat);
                         encoder.queueInputBuffer(inputIndex, 0, width * height * 3 / 2, presentationUs, 0);
                         presentationUs += frameDurationUs;
                     }
                 }
-                bmp.recycle();
                 drainEncoder(encoder, muxer, bufferInfo, false, trackIndex, muxerStarted);
             }
 
-            // ── 4. Flush encoder and finalize ─────────────────────────────
+            // ── 4. Finalize ─────────────────────────────
             int inputIndex = encoder.dequeueInputBuffer(10_000);
             if (inputIndex >= 0) {
                 encoder.queueInputBuffer(inputIndex, 0, 0, presentationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
@@ -439,45 +451,101 @@ public class TimeLapseManager {
         }
     }
 
+    private void prepareStitchingAssets(int width, int height) {
+        if (argbBuf == null || argbBuf.length != width * height) {
+            argbBuf = new int[width * height];
+            yArr = new byte[width * height];
+            uArr = new byte[width * height / 4];
+            vArr = new byte[width * height / 4];
+            targetBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            targetCanvas = new Canvas(targetBitmap);
+            targetPaint  = new Paint(Paint.FILTER_BITMAP_FLAG);
+        }
+    }
+
+    private int calculateInSampleSize(BitmapFactory.Options options, int reqW, int reqH) {
+        int inSampleSize = 1;
+        if (options.outHeight > reqH || options.outWidth > reqW) {
+            final int halfH = options.outHeight / 2;
+            final int halfW = options.outWidth / 2;
+            while ((halfH / inSampleSize) >= reqH && (halfW / inSampleSize) >= reqW) {
+                inSampleSize *= 2;
+            }
+        }
+        return inSampleSize;
+    }
+
+    private void drawProcessedFrame(Bitmap src, int rotation, int targetW, int targetH) {
+        targetCanvas.drawColor(0xFF000000); // Black background
+        Matrix matrix = new Matrix();
+        
+        int srcW = src.getWidth();
+        int srcH = src.getHeight();
+        
+        // 1. Move center to origin
+        matrix.postTranslate(-srcW / 2f, -srcH / 2f);
+        // 2. Rotate
+        matrix.postRotate(rotation);
+        
+        // 3. Scale to fill target (Center Crop)
+        float rotatedW = (rotation % 180 == 0) ? srcW : srcH;
+        float rotatedH = (rotation % 180 == 0) ? srcH : srcW;
+        float scale = Math.max((float) targetW / rotatedW, (float) targetH / rotatedH);
+        matrix.postScale(scale, scale);
+        
+        // 4. Move to center of target
+        matrix.postTranslate(targetW / 2f, targetH / 2f);
+        
+        targetCanvas.drawBitmap(src, matrix, targetPaint);
+    }
+
+    private void bitmapToYuvOptimized(Bitmap bmp, ByteBuffer out, int width, int height, int colorFormat) {
+        bmp.getPixels(argbBuf, 0, width, 0, 0, width, height);
+
+        int yIdx = 0, uvIdx = 0;
+        for (int row = 0; row < height; row++) {
+            int rowOffset = row * width;
+            boolean isUVRow = (row % 2 == 0);
+            for (int col = 0; col < width; col++) {
+                int px = argbBuf[rowOffset + col];
+                int r = (px >> 16) & 0xff;
+                int g = (px >>  8) & 0xff;
+                int b =  px        & 0xff;
+                
+                yArr[yIdx++] = (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
+                
+                if (isUVRow && col % 2 == 0) {
+                    uArr[uvIdx] = (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
+                    vArr[uvIdx] = (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
+                    uvIdx++;
+                }
+            }
+        }
+
+        int fmtSemi = android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar;
+        int fmtPackedSemi = android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420PackedSemiPlanar;
+
+        out.put(yArr);
+        if (colorFormat == fmtSemi || colorFormat == fmtPackedSemi) {
+            for (int i = 0; i < uvIdx; i++) {
+                if (colorFormat == fmtSemi) {
+                    out.put(uArr[i]); out.put(vArr[i]);
+                } else {
+                    out.put(vArr[i]); out.put(uArr[i]);
+                }
+            }
+        } else {
+            out.put(uArr, 0, uvIdx);
+            out.put(vArr, 0, uvIdx);
+        }
+    }
+
     /**
      * Corrects rotation based on EXIF and crops to target aspect ratio (center-crop).
      */
     private Bitmap processBitmapForTimeLapse(Bitmap src, int rotationDegrees, float targetRatio) {
-        // 1. Rotate
-        Bitmap rotated;
-        if (rotationDegrees != 0) {
-            Matrix matrix = new Matrix();
-            matrix.postRotate(rotationDegrees);
-            rotated = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), matrix, true);
-            src.recycle();
-        } else {
-            rotated = src;
-        }
-
-        // 2. Center Crop to targetRatio (9:16)
-        int width = rotated.getWidth();
-        int height = rotated.getHeight();
-        float srcRatio = (float) width / height;
-
-        int cropW = width;
-        int cropH = height;
-        int x = 0;
-        int y = 0;
-
-        if (srcRatio > targetRatio) {
-            // Source is wider than target (e.g. 4:3 sensor in portrait vs 9:16 target)
-            cropW = Math.round(height * targetRatio);
-            x = (width - cropW) / 2;
-        } else if (srcRatio < targetRatio) {
-            // Source is taller than target
-            cropH = Math.round(width / targetRatio);
-            y = (height - cropH) / 2;
-        }
-
-        Bitmap cropped = Bitmap.createBitmap(rotated, x, y, cropW, cropH);
-        if (cropped != rotated) rotated.recycle();
-        
-        return cropped;
+        // Obsolete - functionality merged into drawProcessedFrame for speed
+        return src;
     }
 
     @SuppressWarnings("deprecation")
@@ -520,46 +588,7 @@ public class TimeLapseManager {
 
     @SuppressWarnings("deprecation")
     private void bitmapToYuv(Bitmap bmp, ByteBuffer out, int width, int height, int colorFormat) {
-        int[] argb = new int[width * height];
-        bmp.getPixels(argb, 0, width, 0, 0, width, height);
-
-        byte[] yArr = new byte[width * height];
-        byte[] uArr = new byte[width * height / 4];
-        byte[] vArr = new byte[width * height / 4];
-
-        int yIdx = 0, uvIdx = 0;
-        for (int row = 0; row < height; row++) {
-            for (int col = 0; col < width; col++) {
-                int px = argb[row * width + col];
-                int r = (px >> 16) & 0xff;
-                int g = (px >>  8) & 0xff;
-                int b =  px        & 0xff;
-                yArr[yIdx++] = (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
-                if (row % 2 == 0 && col % 2 == 0) {
-                    uArr[uvIdx] = (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
-                    vArr[uvIdx] = (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
-                    uvIdx++;
-                }
-            }
-        }
-
-        int fmtSemi = android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar;
-        int fmtPackedSemi = android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420PackedSemiPlanar;
-
-        if (colorFormat == fmtSemi || colorFormat == fmtPackedSemi) {
-            out.put(yArr);
-            for (int i = 0; i < uvIdx; i++) {
-                if (colorFormat == fmtSemi) {
-                    out.put(uArr[i]); out.put(vArr[i]);
-                } else {
-                    out.put(vArr[i]); out.put(uArr[i]);
-                }
-            }
-        } else {
-            out.put(yArr);
-            out.put(uArr, 0, uvIdx);
-            out.put(vArr, 0, uvIdx);
-        }
+        // Obsolete - replaced by bitmapToYuvOptimized
     }
 
     private void drainEncoder(MediaCodec encoder, MediaMuxer muxer, MediaCodec.BufferInfo info,
