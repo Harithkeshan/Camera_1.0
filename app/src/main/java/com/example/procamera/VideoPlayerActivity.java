@@ -10,6 +10,8 @@ import android.widget.VideoView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.example.procamera.R;
+
 public class VideoPlayerActivity extends AppCompatActivity {
 
     private VideoView videoView;
