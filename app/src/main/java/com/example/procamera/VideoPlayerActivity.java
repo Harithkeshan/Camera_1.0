@@ -4,7 +4,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -16,6 +18,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
 
     private VideoView videoView;
     private Button btnPlayPause;
+    private ProgressBar loadingSpinner;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean isPlaying = false;
 
@@ -24,8 +27,9 @@ public class VideoPlayerActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_player);
 
-        videoView    = findViewById(R.id.videoView);
-        btnPlayPause = findViewById(R.id.btnPlayPause);
+        videoView      = findViewById(R.id.videoView);
+        btnPlayPause   = findViewById(R.id.btnPlayPause);
+        loadingSpinner = findViewById(R.id.loadingSpinner);
         final Button btnBack = findViewById(R.id.btnBack);
         final TextView tvSlowMoLabel = findViewById(R.id.tvSlowMoLabel);
 
@@ -52,6 +56,9 @@ public class VideoPlayerActivity extends AppCompatActivity {
         }
 
         videoView.setOnPreparedListener(mp -> {
+            // Hide loading spinner
+            loadingSpinner.setVisibility(View.GONE);
+
             // Set playback speed for slow motion
             mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(playbackSpeed));
             mp.start();

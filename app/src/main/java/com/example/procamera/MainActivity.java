@@ -816,9 +816,10 @@ public class MainActivity extends AppCompatActivity {
 
                 // ── Video Capture Setup ──
                 int fps = getFPS();
+                // 35Mbps is ideal for 1080p 60fps - professional quality but faster to process/play.
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
                         .setQualitySelector(QualitySelector.from(getQuality()))
-                        .setTargetVideoEncodingBitRate(fps > 60 ? 30_000_000 : 50_000_000);
+                        .setTargetVideoEncodingBitRate(fps > 60 ? 35_000_000 : 35_000_000);
 
                 VideoCapture.Builder<Recorder> videoCaptureBuilder =
                         new VideoCapture.Builder<>(recorderBuilder.build());
@@ -1025,11 +1026,11 @@ public class MainActivity extends AppCompatActivity {
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
                 android.net.Uri newUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
                 if (newUri != null) {
-                    try (java.io.InputStream in = new java.io.FileInputStream(clipUri.getPath());
-                         java.io.OutputStream out = getContentResolver().openOutputStream(newUri)) {
-                        byte[] buf = new byte[8192];
-                        int len;
-                        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                    try (java.io.FileInputStream in = new java.io.FileInputStream(clipUri.getPath());
+                         java.nio.channels.FileChannel inChannel = in.getChannel();
+                         android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(newUri, "w");
+                         java.nio.channels.FileChannel outChannel = new java.io.FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                        inChannel.transferTo(0, inChannel.size(), outChannel);
                     }
                     new java.io.File(clipUri.getPath()).delete();
                 }
@@ -1130,10 +1131,11 @@ public class MainActivity extends AppCompatActivity {
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
                 android.net.Uri finalUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
                 if (finalUri != null) {
-                    try (java.io.InputStream in = new java.io.FileInputStream(outputPath);
-                         java.io.OutputStream out = getContentResolver().openOutputStream(finalUri)) {
-                        byte[] buf = new byte[8192]; int len;
-                        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                    try (java.io.FileInputStream in = new java.io.FileInputStream(outputPath);
+                         java.nio.channels.FileChannel inChannel = in.getChannel();
+                         android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(finalUri, "w");
+                         java.nio.channels.FileChannel outChannel = new java.io.FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                        inChannel.transferTo(0, inChannel.size(), outChannel);
                     }
                 }
                 new java.io.File(outputPath).delete();
