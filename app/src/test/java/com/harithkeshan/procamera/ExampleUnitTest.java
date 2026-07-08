@@ -1,4 +1,4 @@
-package com.example.procamera;
+package com.harithkeshan.procamera;
 
 import org.junit.Test;
 

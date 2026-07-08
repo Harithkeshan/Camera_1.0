@@ -1,4 +1,4 @@
-package com.example.procamera;
+package com.harithkeshan.procamera;
 
 import android.content.Context;
 
@@ -21,6 +21,6 @@ public class ExampleInstrumentedTest {
     public void useAppContext() {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("com.example.procamera", appContext.getPackageName());
+        assertEquals("com.harithkeshan.procamera", appContext.getPackageName());
     }
 }

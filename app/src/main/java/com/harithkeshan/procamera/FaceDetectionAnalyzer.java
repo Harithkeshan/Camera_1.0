@@ -1,4 +1,4 @@
-package com.example.procamera;
+package com.harithkeshan.procamera;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
@@ -137,3 +137,4 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         faceDetector.close();
     }
 }
+

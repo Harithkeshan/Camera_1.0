@@ -19,7 +19,7 @@
         app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Face Detection Overlay -->
-    <com.example.procamera.FaceOverlayView
+    <com.harithkeshan.procamera.FaceOverlayView
         android:id="@+id/faceOverlay"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -29,7 +29,7 @@
         app:layout_constraintEnd_toEndOf="@id/previewView" />
 
     <!-- Guidelines Overlay -->
-    <com.example.procamera.GuidelinesOverlayView
+    <com.harithkeshan.procamera.GuidelinesOverlayView
         android:id="@+id/guidelinesOverlay"
         android:layout_width="0dp"
         android:layout_height="0dp"

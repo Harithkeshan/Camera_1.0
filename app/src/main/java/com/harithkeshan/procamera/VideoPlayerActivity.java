@@ -1,4 +1,4 @@
-package com.example.procamera;
+package com.harithkeshan.procamera;
 
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,7 +12,7 @@ import android.widget.VideoView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.example.procamera.R;
+import com.harithkeshan.procamera.R;
 
 public class VideoPlayerActivity extends AppCompatActivity {
 

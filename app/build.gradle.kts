@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.procamera"
-    compileSdk = 34
+    namespace = "com.harithkeshan.procamera"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.procamera"
+        applicationId = "com.harithkeshan.procamera"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
 
@@ -18,7 +18,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -56,4 +57,7 @@ dependencies {
     
     // ML Kit Face Detection
     implementation("com.google.mlkit:face-detection:16.1.5")
+    
+    // FFmpeg
+    implementation("com.github.yangjie10930:EpMedia:v1.0.1")
 }

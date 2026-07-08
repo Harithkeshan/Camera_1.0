@@ -1,4 +1,4 @@
-package com.example.procamera;
+package com.harithkeshan.procamera;
 
 import android.content.ContentValues;
 import android.content.Context;

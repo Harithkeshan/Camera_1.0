@@ -13,7 +13,8 @@ Focus Lock: Tap-to-focus with a long-press feature to lock focus (Manual Focus m
 🎥 Advanced Video Recording
 
 High Frame Rate (HFR): Supports 24, 30, 60, and 120 FPS recording at 1080p and 720p (hardware dependent).
-Seamless Clip Merging: Record multiple clips back-to-back; the app automatically merges them into a single high-quality MP4 file using MediaMuxer.
+Time-Lapse Recording: Create stunning time-lapse videos with Fast, Normal, Slow, and Custom interval modes.
+Seamless Clip Merging: Record multiple clips back-to-back, even switching cameras; the app automatically normalizes and merges them into a single high-quality MP4 file using the EpMedia (FFmpeg) engine.
 Stabilization Engine: Toggle between Steady (OIS/EIS) and Ultra Steady modes to ensure buttery smooth footage.
 In-App Player: A specialized video player to review high-FPS footage immediately after recording.
 
@@ -37,5 +38,5 @@ Dark Mode Interface: A sleek, "stealth" UI designed for low-light shooting envir
 Language: Java
 Camera API: Jetpack CameraX + Camera2 Interop
 AI/ML: Google ML Kit (Face Detection)
-Media Processing: MediaMuxer, MediaExtractor, MediaCodec
+Media Processing: EpMedia (FFmpeg wrapper) for robust video processing and concatenation
 UI: ConstraintLayout, Custom Canvas Drawing, Material Design 3
