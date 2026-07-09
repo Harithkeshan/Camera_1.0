@@ -6,13 +6,12 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
-    <!-- Camera Preview -->
+    <!-- Camera Preview (Fill parent, centered) -->
     <androidx.camera.view.PreviewView
         android:id="@+id/previewView"
         android:layout_width="0dp"
         android:layout_height="0dp"
         app:scaleType="fillCenter"
-        app:layout_constraintDimensionRatio="H,9:16"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -38,15 +37,13 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintEnd_toEndOf="@id/previewView" />
 
-    <!-- Top Status Bar - Moved to absolute top -->
+    <!-- Top Status Bar HUD -->
     <LinearLayout
         android:id="@+id/statusBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingLeft="16dp"
-        android:paddingRight="16dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="36dp"
@@ -63,82 +60,108 @@
             android:layout_weight="1"
             android:text="@string/status_1080p_30"
             android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowDx="1"
-            android:shadowDy="1"
-            android:shadowRadius="2"
-            android:importantForAccessibility="no" />
+            android:visibility="gone" />
+
+        <!-- Top HUD Info Chips -->
+        <LinearLayout
+            android:id="@+id/hudChips"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/chipISO"
+                style="@style/HudChip"
+                android:text="ISO 100" />
+
+            <TextView
+                android:id="@+id/chipShutter"
+                style="@style/HudChip"
+                android:text="1/30s" />
+
+            <TextView
+                android:id="@+id/chipWB"
+                style="@style/HudChip"
+                android:text="WB: AUTO" />
+
+            <TextView
+                android:id="@+id/chipResFps"
+                style="@style/HudChip"
+                android:text="1080P 30" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/timer_default"
-            android:textColor="#FF0000"
+            android:textColor="@color/brand_red_rec"
             android:textSize="14sp"
             android:textStyle="bold"
+            android:background="@drawable/bg_hud_chip"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
             android:visibility="invisible"/>
 
     </LinearLayout>
 
-    <!-- Settings Button - Moved up -->
-    <ImageButton
-        android:id="@+id/btnSettings"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="85dp"
-        android:layout_marginStart="16dp"
-        android:background="@drawable/bg_circle"
-        android:src="@drawable/ic_settings"
-        app:tint="#FFFFFF"
-        app:backgroundTint="@null"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        android:contentDescription="@string/desc_settings" />
-
-    <ImageButton
-        android:id="@+id/btnFlash"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginStart="16dp"
-        android:background="@drawable/bg_flash_circle"
-        android:src="@drawable/ic_flash_on"
-        app:tint="#FFFFFF"
-        app:backgroundTint="@null"
-        app:layout_constraintTop_toBottomOf="@id/btnSettings"
-        app:layout_constraintStart_toStartOf="parent"
-        android:contentDescription="@string/desc_flash" />
-
-    <!-- Stabilization Button - Moved up -->
-    <ImageButton
-        android:id="@+id/btnStab"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="85dp"
-        android:layout_marginEnd="16dp"
-        android:background="#88000000"
-        android:src="@drawable/ic_stab_off"
-        app:tint="#FFFFFF"
-        app:backgroundTint="@null"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        android:contentDescription="@string/desc_stabilization" />
-
-    <!-- EXP Slider - Right Side -->
+    <!-- Left Sidebar Shooting Buttons -->
     <LinearLayout
-        android:id="@+id/controlsPanel"
-        android:layout_width="60dp"
+        android:id="@+id/sidebar"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="@drawable/bg_rounded_rect"
-        android:padding="8dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="16dp"
+        app:layout_constraintTop_toBottomOf="@id/statusBar"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <ImageButton
+            android:id="@+id/btnSettings"
+            style="@style/CameraIconButton"
+            android:src="@drawable/ic_settings"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/desc_settings" />
+
+        <ImageButton
+            android:id="@+id/btnFlash"
+            style="@style/CameraIconButton"
+            android:src="@drawable/ic_flash_on"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/desc_flash" />
+
+        <ImageButton
+            android:id="@+id/btnStab"
+            style="@style/CameraIconButton"
+            android:src="@drawable/ic_stab_off"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/desc_stabilization" />
+
+        <ImageButton
+            android:id="@+id/btnFaceTrack"
+            style="@style/CameraIconButton"
+            android:src="@android:drawable/ic_menu_compass"
+            android:contentDescription="Toggle Face Tracking AF" />
+
+    </LinearLayout>
+
+    <!-- EXP Exposure Slider - Right Side Edge -->
+    <LinearLayout
+        android:id="@+id/controlsPanel"
+        android:layout_width="48dp"
+        android:layout_height="180dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_hud_chip"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:gravity="center_horizontal"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="16dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -146,10 +169,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/label_exp"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"/>
+            android:text="EV"
+            android:textColor="@color/brand_amber"
+            android:textStyle="bold"
+            android:textSize="10sp"/>
 
         <SeekBar
             android:id="@+id/seekExposure"
@@ -158,108 +181,320 @@
             android:max="100"
             android:progress="50"
             android:rotation="270"
-            android:layout_marginTop="50dp"
-            android:layout_marginBottom="60dp"
+            android:layout_marginTop="55dp"
             android:layout_gravity="center_horizontal"
+            android:progressTint="@color/brand_amber"
+            android:thumbTint="@color/brand_amber"
             android:contentDescription="@string/desc_exposure_slider" />
 
     </LinearLayout>
 
-    <!-- Zoom Jump Buttons -->
+    <!-- Resolution & FPS Scrollable Pills Panel -->
+    <HorizontalScrollView
+        android:id="@+id/resFpsButtonsScroll"
+        android:layout_width="280dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_zoom_pill"
+        android:scrollbars="none"
+        android:padding="4dp"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/zoomButtons"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <TextView
+                android:id="@+id/btnRes4K30"
+                style="@style/ZoomPillButton"
+                android:layout_width="60dp"
+                android:text="4K 30" />
+
+            <TextView
+                android:id="@+id/btnRes1080p30"
+                style="@style/ZoomPillButton"
+                android:layout_width="75dp"
+                android:text="1080p 30" />
+
+            <TextView
+                android:id="@+id/btnRes1080p24"
+                style="@style/ZoomPillButton"
+                android:layout_width="75dp"
+                android:text="1080p 24" />
+
+            <TextView
+                android:id="@+id/btnRes1080p60"
+                style="@style/ZoomPillButton"
+                android:layout_width="75dp"
+                android:text="1080p 60" />
+
+            <TextView
+                android:id="@+id/btnRes720p30"
+                style="@style/ZoomPillButton"
+                android:layout_width="68dp"
+                android:text="720p 30" />
+
+            <TextView
+                android:id="@+id/btnRes720p60"
+                style="@style/ZoomPillButton"
+                android:layout_width="68dp"
+                android:text="720p 60" />
+
+            <TextView
+                android:id="@+id/btnRes720p120"
+                style="@style/ZoomPillButton"
+                android:layout_width="75dp"
+                android:text="720p 120" />
+
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Zoom Pills Panel -->
     <LinearLayout
         android:id="@+id/zoomButtons"
-        style="?android:attr/buttonBarStyle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginBottom="8dp"
-        android:padding="6dp"
+        android:background="@drawable/bg_zoom_pill"
+        android:padding="4dp"
         android:gravity="center"
-        app:layout_constraintBottom_toTopOf="@+id/proPanel"
+        android:layout_marginBottom="16dp"
+        app:layout_constraintBottom_toTopOf="@+id/modeCarousel"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnZoom1"
-            style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="60dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="6dp"
-            app:backgroundTint="#FF5722"
-            android:text="@string/zoom_1x"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"/>
+        <TextView
+            android:id="@+id/btnZoom05"
+            style="@style/ZoomPillButton"
+            android:text="0.5×" />
 
-        <com.google.android.material.button.MaterialButton
+        <TextView
+            android:id="@+id/btnZoom1"
+            style="@style/ZoomPillButton"
+            android:textColor="@color/brand_amber"
+            android:text="@string/zoom_1x" />
+
+        <TextView
             android:id="@+id/btnZoom2"
-            style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="60dp"
-            android:layout_height="36dp"
-            app:backgroundTint="#333333"
-            android:text="@string/zoom_2x"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"/>
+            style="@style/ZoomPillButton"
+            android:text="@string/zoom_2x" />
+
+        <TextView
+            android:id="@+id/btnZoom3"
+            style="@style/ZoomPillButton"
+            android:text="3.0×" />
 
     </LinearLayout>
 
-    <!-- Bottom Bar: PRO | REC | FLIP -->
+    <!-- Slow-Mo Pills Panel -->
     <LinearLayout
-        android:id="@+id/bottomControls"
-        style="?android:attr/buttonBarStyle"
-        android:layout_width="0dp"
+        android:id="@+id/slowMoButtons"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="30dp"
-        android:padding="12dp"
-        app:layout_constraintBottom_toBottomOf="parent"
+        android:background="@drawable/bg_zoom_pill"
+        android:padding="4dp"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/modeCarousel"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- PRO Button - Left -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPro"
-            style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="0dp"
-            android:layout_height="55dp"
-            android:layout_weight="1"
-            app:backgroundTint="#333333"
-            android:text="@string/label_pro"
-            android:textColor="#FF5722"
-            android:textStyle="bold"
-            android:textSize="13sp"/>
+        <TextView
+            android:id="@+id/btnSloMo60"
+            style="@style/PillButtonFlex"
+            android:text="1080p 60" />
 
-        <!-- REC Button - Center -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnRecord"
-            style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="75dp"
-            android:layout_height="75dp"
-            android:layout_marginStart="24dp"
-            android:layout_marginEnd="24dp"
-            app:backgroundTint="#FF0000"
-            android:text="@string/label_rec"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"/>
+        <TextView
+            android:id="@+id/btnSloMo720p60"
+            style="@style/PillButtonFlex"
+            android:text="720p 60" />
 
-        <!-- Flip Camera Button - Right -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFlip"
-            style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="0dp"
-            android:layout_height="55dp"
-            android:layout_weight="1"
-            app:backgroundTint="#333333"
-            app:icon="@android:drawable/ic_menu_rotate"
-            app:iconSize="28dp"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconTint="#FFFFFF"
-            android:contentDescription="@string/desc_flip_camera" />
+        <TextView
+            android:id="@+id/btnSloMo120"
+            style="@style/PillButtonFlex"
+            android:text="720p 120" />
 
     </LinearLayout>
 
-    <!-- Dim overlay — closes open panels when tapped -->
+    <!-- Time-Lapse Pills Panel -->
+    <LinearLayout
+        android:id="@+id/lapseButtons"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="@drawable/bg_zoom_pill"
+        android:padding="4dp"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/modeCarousel"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/btnLapse1s"
+            style="@style/PillButtonFlex"
+            android:text="1s" />
+
+        <TextView
+            android:id="@+id/btnLapse3s"
+            style="@style/PillButtonFlex"
+            android:text="3s" />
+
+        <TextView
+            android:id="@+id/btnLapse5s"
+            style="@style/PillButtonFlex"
+            android:text="5s" />
+
+        <TextView
+            android:id="@+id/btnLapse10s"
+            style="@style/PillButtonFlex"
+            android:text="10s" />
+
+        <TextView
+            android:id="@+id/btnLapseCustom"
+            style="@style/PillButtonFlex"
+            android:text="Custom" />
+
+    </LinearLayout>
+
+    <!-- Time-Lapse Custom Seeker Floating Panel -->
+    <LinearLayout
+        android:id="@+id/lapseCustomSeekPanel"
+        android:layout_width="200dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/bg_hud_chip"
+        android:padding="8dp"
+        android:gravity="center"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/lapseButtons"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvLapseCustomVal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/brand_amber"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:text="3s" />
+
+        <SeekBar
+            android:id="@+id/seekLapseCustom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="59"
+            android:progress="2" />
+
+    </LinearLayout>
+
+    <!-- Swipeable / Tap Mode Switcher Carousel -->
+    <HorizontalScrollView
+        android:id="@+id/modeCarousel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:layout_marginBottom="20dp"
+        app:layout_constraintBottom_toTopOf="@+id/bottomControls"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="40dp"
+            android:paddingEnd="40dp">
+
+            <TextView
+                android:id="@+id/tvModePhoto"
+                style="@style/ModeSwitcherText"
+                android:text="@string/mode_photo"
+                android:textColor="@color/brand_amber" />
+
+            <TextView
+                android:id="@+id/tvModeVideo"
+                style="@style/ModeSwitcherText"
+                android:text="@string/mode_video" />
+
+            <TextView
+                android:id="@+id/tvModeSlowMo"
+                style="@style/ModeSwitcherText"
+                android:text="@string/mode_slow_mo" />
+
+            <TextView
+                android:id="@+id/tvModeLapse"
+                style="@style/ModeSwitcherText"
+                android:text="@string/mode_lapse" />
+
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Bottom Bar: GALLERY | SHUTTER | FLIP -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/bottomControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="32dp"
+        android:paddingStart="32dp"
+        android:paddingEnd="32dp"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <!-- Gallery Thumbnail (Left) -->
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/btnGallery"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:scaleType="centerCrop"
+            android:background="@drawable/bg_hud_chip"
+            android:src="@drawable/ic_gallery_placeholder"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Circular"
+            app:strokeColor="#FFFFFF"
+            app:strokeWidth="1.5dp"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            android:contentDescription="@string/desc_gallery" />
+
+        <!-- Shutter/REC Button (Center) -->
+        <ImageView
+            android:id="@+id/btnRecord"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:src="@drawable/bg_shutter_photo"
+            android:clickable="true"
+            android:focusable="true"
+            android:scaleType="centerInside"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:contentDescription="@string/label_rec" />
+
+        <!-- Flip Camera Button (Right) -->
+        <ImageButton
+            android:id="@+id/btnFlip"
+            style="@style/CameraIconButton"
+            android:src="@android:drawable/ic_menu_rotate"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:contentDescription="@string/desc_flip_camera" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Dim overlay (closes open panels when tapped) -->
     <View
         android:id="@+id/dimOverlay"
         android:layout_width="match_parent"
@@ -272,39 +507,45 @@
         app:layout_constraintEnd_toEndOf="parent"/>
 
     <!-- ═══════════════════════════════════════════ -->
-    <!-- SETTINGS PANEL - slides in from left        -->
+    <!-- SETTINGS PANEL - slides up from bottom      -->
     <!-- ═══════════════════════════════════════════ -->
-
     <ScrollView
         android:id="@+id/settingsPanel"
-        android:layout_width="280dp"
-        android:layout_height="match_parent"
-        android:background="#EE111111"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pro_panel"
         android:scrollbars="none"
         android:visibility="gone"
         android:clickable="true"
         android:focusable="true"
-        app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp"
+            android:padding="20dp"
             android:paddingBottom="40dp">
+
+            <!-- Drag Handle Pill -->
+            <View
+                android:layout_width="36dp"
+                android:layout_height="4dp"
+                android:background="#44FFFFFF"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="16dp"/>
 
             <!-- Settings Header -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/label_settings"
-                android:textColor="#FF5722"
+                android:textColor="@color/brand_amber"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.1"
-                android:layout_marginTop="40dp"
                 android:layout_marginBottom="20dp"/>
 
             <!-- FOCUS Section -->
@@ -321,7 +562,7 @@
                 android:id="@+id/btnFocus"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:backgroundTint="#222222"
+                android:backgroundTint="#22FFFFFF"
                 android:text="@string/focus_auto"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
@@ -340,63 +581,73 @@
                 android:letterSpacing="0.1"
                 android:layout_marginBottom="6dp"/>
 
-            <RadioGroup
-                android:id="@+id/radioGroupGrid"
+            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginBottom="4dp">
+                android:scrollbars="none"
+                android:layout_marginBottom="16dp">
 
-                <RadioButton
-                    android:id="@+id/radioNone"
+                <RadioGroup
+                    android:id="@+id/radioGroupGrid"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/grid_none"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"
-                    android:checked="true"/>
+                    android:orientation="horizontal">
 
-                <RadioButton
-                    android:id="@+id/radioRuleOfThirds"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grid_rule_of_thirds"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"/>
+                    <RadioButton
+                        android:id="@+id/radioNone"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/grid_none"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber"
+                        android:layout_marginEnd="8dp" />
 
-                <RadioButton
-                    android:id="@+id/radioDiagonalPhi"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grid_diagonal_phi"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"/>
+                    <RadioButton
+                        android:id="@+id/radioRuleOfThirds"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1/3"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber"
+                        android:layout_marginEnd="8dp" />
 
-                <RadioButton
-                    android:id="@+id/radioGoldenTriangle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grid_golden_triangle"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"/>
+                    <RadioButton
+                        android:id="@+id/radioDiagonalPhi"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Phi"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber"
+                        android:layout_marginEnd="8dp" />
 
-                <RadioButton
-                    android:id="@+id/radioPhiGrid"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grid_phi_grid"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"/>
+                    <RadioButton
+                        android:id="@+id/radioGoldenTriangle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Triangle"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber"
+                        android:layout_marginEnd="8dp" />
 
-                <RadioButton
-                    android:id="@+id/radioFibonacci"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grid_fibonacci_spiral"
-                    android:textColor="#FFFFFF"
-                    app:buttonTint="#FF5722"/>
+                    <RadioButton
+                        android:id="@+id/radioPhiGrid"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Phi Grid"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber"
+                        android:layout_marginEnd="8dp" />
 
-            </RadioGroup>
+                    <RadioButton
+                        android:id="@+id/radioFibonacci"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Spiral"
+                        android:textColor="#FFFFFF"
+                        app:buttonTint="@color/brand_amber" />
+
+                </RadioGroup>
+            </HorizontalScrollView>
 
             <!-- Straighten + Center Mark -->
             <LinearLayout
@@ -404,8 +655,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="4dp">
+                android:layout_marginBottom="8dp">
 
                 <TextView
                     android:layout_width="0dp"
@@ -460,7 +710,7 @@
                 android:id="@+id/btnWB"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:backgroundTint="#222222"
+                android:backgroundTint="#22FFFFFF"
                 android:text="@string/wb_auto"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
@@ -484,25 +734,33 @@
                 android:layout_marginBottom="24dp">
 
                 <LinearLayout
-                    style="?android:attr/buttonBarStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
+                    <!-- Added 4K button -->
+                    <Button
+                        android:id="@+id/btn4K30"
+                        android:layout_width="85dp"
+                        android:layout_height="40dp"
+                        android:text="@string/fps_4k_30"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp" />
+
                     <Button
                         android:id="@+id/btn1080p30"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_1080p_30"
                         android:textSize="11sp"
                         android:textColor="#FFFFFF"
-                        android:backgroundTint="#FF5722"
+                        android:backgroundTint="@color/brand_amber"
                         android:layout_marginEnd="6dp"/>
 
                     <Button
                         android:id="@+id/btn1080p24"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_1080p_24"
@@ -513,7 +771,6 @@
 
                     <Button
                         android:id="@+id/btn1080p60"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_1080p_60"
@@ -524,7 +781,6 @@
 
                     <Button
                         android:id="@+id/btn720p30"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_720p_30"
@@ -535,7 +791,6 @@
 
                     <Button
                         android:id="@+id/btn720p60"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_720p_60"
@@ -546,7 +801,6 @@
 
                     <Button
                         android:id="@+id/btn720p120"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="85dp"
                         android:layout_height="40dp"
                         android:text="@string/fps_720p_120"
@@ -575,14 +829,12 @@
                 android:layout_marginBottom="12dp">
 
                 <LinearLayout
-                    style="?android:attr/buttonBarStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btnTLFast"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minWidth="70dp"
@@ -596,7 +848,6 @@
 
                     <Button
                         android:id="@+id/btnTLNormal"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minWidth="70dp"
@@ -610,7 +861,6 @@
 
                     <Button
                         android:id="@+id/btnTLSlow"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minWidth="70dp"
@@ -624,7 +874,6 @@
 
                     <Button
                         android:id="@+id/btnTLCustom"
-                        style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minWidth="70dp"
@@ -666,7 +915,7 @@
                         android:layout_weight="1"
                         android:max="59"
                         android:progress="2"
-                        android:thumbTint="#FF5722"
+                        android:thumbTint="@color/brand_amber"
                         android:trackTint="#444444"
                         android:contentDescription="@string/desc_tl_interval_selector" />
 
@@ -697,7 +946,7 @@
                 android:text="@string/btn_start_time_lapse"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
-                android:backgroundTint="#FF5722"
+                android:backgroundTint="@color/brand_amber"
                 android:visibility="gone"
                 android:layout_marginBottom="20dp"/>
 
@@ -709,24 +958,53 @@
     <!-- ═══════════════════════════════════════════ -->
     <LinearLayout
         android:id="@+id/proPanel"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="#EE111111"
-        android:padding="16dp"
+        android:background="@drawable/bg_pro_panel"
+        android:padding="20dp"
+        android:paddingBottom="40dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/bottomControls"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Drag Handle Pill -->
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:background="#44FFFFFF"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="16dp"/>
+
+        <!-- Header Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/label_manual_exposure"
-            android:textColor="#FF5722"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="20dp"/>
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="20dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/pro_settings_header"
+                android:textColor="@color/brand_amber"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.1"/>
+
+            <Button
+                android:id="@+id/btnResetAuto"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="@string/label_reset_auto"
+                android:textColor="@color/brand_amber"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <!-- ISO -->
         <LinearLayout
@@ -737,11 +1015,13 @@
             android:layout_marginBottom="16dp">
 
             <TextView
-                android:layout_width="60dp"
+                android:layout_width="85dp"
                 android:layout_height="wrap_content"
                 android:text="@string/label_iso"
                 android:textColor="#888888"
-                android:textSize="11sp"/>
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
 
             <SeekBar
                 android:id="@+id/seekISO"
@@ -750,17 +1030,19 @@
                 android:layout_weight="1"
                 android:max="100"
                 android:progress="0"
-                android:thumbTint="#FF5722"
-                android:trackTint="#333333"
+                android:thumbTint="@color/brand_amber"
+                android:progressTint="@color/brand_amber"
+                android:trackTint="#33FFFFFF"
                 android:contentDescription="@string/desc_iso_selector" />
 
             <TextView
                 android:id="@+id/tvISO"
-                android:layout_width="40dp"
+                android:layout_width="55dp"
                 android:layout_height="wrap_content"
                 android:text="@string/iso_100"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="13sp"
+                android:textStyle="bold"
                 android:gravity="end"/>
         </LinearLayout>
 
@@ -770,31 +1052,115 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="30dp">
+            android:layout_marginBottom="16dp">
 
             <TextView
-                android:layout_width="60dp"
+                android:layout_width="85dp"
                 android:layout_height="wrap_content"
                 android:text="@string/label_shutter"
                 android:textColor="#888888"
-                android:textSize="11sp"/>
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
 
             <SeekBar
                 android:id="@+id/seekShutter"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:thumbTint="#FF5722"
-                android:trackTint="#333333"
+                android:thumbTint="@color/brand_amber"
+                android:progressTint="@color/brand_amber"
+                android:trackTint="#33FFFFFF"
                 android:contentDescription="@string/desc_shutter_selector" />
 
             <TextView
                 android:id="@+id/tvShutter"
-                android:layout_width="45dp"
+                android:layout_width="55dp"
                 android:layout_height="wrap_content"
                 android:text="@string/shutter_1_30"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:gravity="end"/>
+        </LinearLayout>
+
+        <!-- Kelvin White Balance (New slider) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="85dp"
+                android:layout_height="wrap_content"
+                android:text="@string/label_kelvin"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
+
+            <SeekBar
+                android:id="@+id/seekKelvin"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="60"
+                android:progress="35"
+                android:thumbTint="@color/brand_amber"
+                android:progressTint="@color/brand_amber"
+                android:trackTint="#33FFFFFF"
+                android:contentDescription="Kelvin White Balance Selector" />
+
+            <TextView
+                android:id="@+id/tvKelvin"
+                android:layout_width="55dp"
+                android:layout_height="wrap_content"
+                android:text="5500K"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:gravity="end"/>
+        </LinearLayout>
+
+        <!-- Lens Focus Distance (New manual focus slider) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="10dp">
+
+            <TextView
+                android:layout_width="85dp"
+                android:layout_height="wrap_content"
+                android:text="FOCUS DIST"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
+
+            <SeekBar
+                android:id="@+id/seekFocusDist"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="0"
+                android:thumbTint="@color/brand_amber"
+                android:progressTint="@color/brand_amber"
+                android:trackTint="#33FFFFFF"
+                android:contentDescription="Manual focus distance selector" />
+
+            <TextView
+                android:id="@+id/tvFocusDist"
+                android:layout_width="55dp"
+                android:layout_height="wrap_content"
+                android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
                 android:gravity="end"/>
         </LinearLayout>
 

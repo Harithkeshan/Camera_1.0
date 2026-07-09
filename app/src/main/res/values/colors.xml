@@ -2,4 +2,12 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    
+    <!-- Brand Custom Redesign Colors -->
+    <color name="brand_amber">#F5A623</color>
+    <color name="brand_amber_dim">#99F5A623</color>
+    <color name="brand_red_rec">#FF3B30</color>
+    <color name="surface_glass">#88000000</color>
+    <color name="surface_card">#CC0D0D0D</color>
+    <color name="surface_chip">#33FFFFFF</color>
 </resources>

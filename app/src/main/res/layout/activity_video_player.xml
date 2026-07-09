@@ -6,11 +6,14 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
-    <!-- Video View -->
-    <VideoView
+    <!-- ExoPlayer PlayerView -->
+    <androidx.media3.ui.PlayerView
         android:id="@+id/videoView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        app:use_controller="true"
+        app:show_buffering="always"
+        app:controller_layout_id="@null"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/bottomControls"
         app:layout_constraintStart_toStartOf="parent"
@@ -21,7 +24,7 @@
         android:id="@+id/loadingSpinner"
         android:layout_width="60dp"
         android:layout_height="60dp"
-        android:indeterminateTint="#FF5722"
+        android:indeterminateTint="@color/brand_amber"
         android:visibility="visible"
         app:layout_constraintTop_toTopOf="@id/videoView"
         app:layout_constraintBottom_toBottomOf="@id/videoView"
@@ -35,21 +38,22 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:background="#CC000000"
+        android:background="#E60D0D0D"
         android:padding="16dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Slow Motion Label -->
+        <!-- Slow Motion Speed / Info Label -->
         <TextView
             android:id="@+id/tvSlowMoLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Slow Motion"
-            android:textColor="#FF5722"
-            android:textSize="16sp"
+            android:text="Normal Speed"
+            android:textColor="@color/brand_amber"
+            android:textSize="14sp"
             android:textStyle="bold"
+            android:letterSpacing="0.05"
             android:layout_marginBottom="12dp"/>
 
         <!-- Buttons Row -->
@@ -60,23 +64,29 @@
             android:gravity="center">
 
             <!-- Back Button -->
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBack"
                 android:layout_width="wrap_content"
-                android:layout_height="50dp"
-                android:layout_marginEnd="24dp"
-                android:backgroundTint="#333333"
+                android:layout_height="48dp"
+                android:layout_marginEnd="16dp"
+                app:backgroundTint="#22FFFFFF"
                 android:text="← Back"
-                android:textColor="#FFFFFF"/>
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:cornerRadius="8dp" />
 
             <!-- Play/Pause Button -->
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayPause"
                 android:layout_width="wrap_content"
-                android:layout_height="50dp"
-                android:backgroundTint="#FF5722"
+                android:layout_height="48dp"
+                app:backgroundTint="@color/brand_amber"
                 android:text="▶ Play"
-                android:textColor="#FFFFFF"/>
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:cornerRadius="8dp" />
 
         </LinearLayout>
 

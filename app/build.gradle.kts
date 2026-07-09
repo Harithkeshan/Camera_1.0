@@ -60,4 +60,9 @@ dependencies {
     
     // FFmpeg
     implementation("com.github.yangjie10930:EpMedia:v1.0.1")
+
+    // ExoPlayer (Media3)
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
 }
+

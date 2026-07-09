@@ -300,4 +300,92 @@ public class RecordingController {
             if (callbacks != null) callbacks.onError("Clips saved individually due to merge failure.");
         });
     }
+
+    public Uri getLatestMediaUri() {
+        Uri latestUri = null;
+        long latestDate = -1;
+
+        // Query Videos
+        String[] projection = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED};
+        String selection = MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?";
+        String[] selectionArgs = {"%ProCameraApp%"};
+        String sortOrder = MediaStore.Video.Media.DATE_ADDED + " DESC";
+
+        try (android.database.Cursor cursor = context.getContentResolver().query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID));
+                long date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED));
+                latestUri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                latestDate = date;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        // Query Images
+        String[] imgProjection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED};
+        String imgSelection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+        try (android.database.Cursor cursor = context.getContentResolver().query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                imgProjection,
+                imgSelection,
+                selectionArgs,
+                sortOrder)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
+                long date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED));
+                if (date > latestDate) {
+                    latestUri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        return latestUri;
+    }
+
+    public void savePhotoToGallery(File photoFile, SimpleCallback callback) {
+        new Thread(() -> {
+            try {
+                String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "IMG_" + timestamp + ".jpg");
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ProCameraApp");
+
+                ContentResolver contentResolver = context.getContentResolver();
+                Uri newUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (newUri != null) {
+                    try (FileInputStream in = new FileInputStream(photoFile);
+                         FileChannel inChannel = in.getChannel();
+                         ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
+                         FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                        inChannel.transferTo(0, inChannel.size(), outChannel);
+                    }
+                    photoFile.delete();
+                }
+
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (callback != null) callback.onSuccess(newUri);
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (callback != null) callback.onError(e.getMessage());
+                });
+            }
+        }).start();
+    }
+
+    public interface SimpleCallback {
+        void onSuccess(Uri uri);
+        void onError(String error);
+    }
 }
+

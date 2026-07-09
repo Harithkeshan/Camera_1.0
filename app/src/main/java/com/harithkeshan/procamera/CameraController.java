@@ -2,8 +2,10 @@ package com.harithkeshan.procamera;
 
 import android.content.Context;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.RggbChannelVector;
 import android.util.Range;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.camera.camera2.interop.Camera2CameraControl;
 import androidx.camera.camera2.interop.Camera2Interop;
@@ -17,6 +19,7 @@ import androidx.camera.core.ExperimentalGetImage;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageCapture;
+import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.MeteringPointFactory;
 import androidx.camera.core.Preview;
@@ -31,6 +34,7 @@ import androidx.lifecycle.LifecycleOwner;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
+import java.io.File;
 import java.util.concurrent.ExecutorService;
 
 public class CameraController {
@@ -50,12 +54,13 @@ public class CameraController {
 
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
+    private ImageCapture imageCapture;
 
     private static final int TARGET_VIDEO_BITRATE = 35_000_000;
-    public static final float MIN_ZOOM = 1.0f;
+    public static final float MIN_ZOOM = 0.5f;
     public static final float MAX_ZOOM = 8.0f;
     
-    private float currentZoom = MIN_ZOOM;
+    private float currentZoom = 1.0f; // Default startup zoom still 1.0x
 
     public CameraController(Context context, LifecycleOwner lifecycleOwner, PreviewView previewView, 
                             FaceDetectionAnalyzer faceDetectionAnalyzer, TimeLapseManager timeLapseManager,
@@ -70,22 +75,24 @@ public class CameraController {
     }
 
     public Quality getQuality(int currentMode) {
-        return currentMode < 3 ? Quality.FHD : Quality.HD;
+        if (currentMode == 0) return Quality.UHD; // 4K 30fps
+        return currentMode < 4 ? Quality.FHD : Quality.HD; // Modes 1, 2, 3 are 1080p, modes 4, 5, 6 are 720p
     }
 
     public int getFPS(int currentMode) {
         switch (currentMode) {
-            case 1: return 24;
-            case 2: case 4: return 60;
-            case 5: return 120;
-            default: return 30;
+            case 2: return 24;  // 1080p 24
+            case 3: case 5: return 60;  // 1080p 60 / 720p 60
+            case 6: return 120; // 720p 120
+            default: return 30; // 4K 30 / 1080p 30 / 720p 30
         }
     }
 
     @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
     public void startCamera(boolean isFrontCamera, int currentMode, MainActivity.StabilizationMode currentStabMode, 
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
-                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs) {
+                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
+                            float focusDistance, int kelvinValue) {
         
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(context);
         cameraProviderFuture.addListener(() -> {
@@ -124,12 +131,12 @@ public class CameraController {
 
                 VideoCapture<Recorder> videoCapture = videoCaptureBuilder.build();
 
-                // ── Image Capture Setup (for Time-lapse) ──
+                // ── Image Capture Setup (for Time-lapse & Photo captures) ──
                 ImageCapture.Builder imageCaptureBuilder = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY);
                 Camera2Interop.Extender<ImageCapture> imageExtender = new Camera2Interop.Extender<>(imageCaptureBuilder);
                 applyCamera2Options(imageExtender);
-                ImageCapture imageCapture = imageCaptureBuilder.build();
+                this.imageCapture = imageCaptureBuilder.build();
 
                 // ── Image Analysis Setup ──
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
@@ -153,7 +160,7 @@ public class CameraController {
 
                 cameraProvider.unbindAll();
                 Camera camera = cameraProvider.bindToLifecycle(
-                        lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis, imageCapture);
+                        lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis, this.imageCapture);
                 
                 this.cameraControl = camera.getCameraControl();
                 this.cameraInfo = camera.getCameraInfo();
@@ -161,10 +168,10 @@ public class CameraController {
                 faceDetectionAnalyzer.setCameraControl(cameraControl);
                 cameraControl.enableTorch(flashOn);
 
-                updateCameraDynamicOptions(wbMode, proPanelVisible, currentISO, currentShutterNs);
+                updateCameraDynamicOptions(wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
 
                 if (callbacks != null) {
-                    callbacks.onCameraReady(cameraControl, cameraInfo, videoCapture, imageCapture);
+                    callbacks.onCameraReady(cameraControl, cameraInfo, videoCapture, this.imageCapture);
                 }
 
             } catch (Exception e) {
@@ -192,20 +199,43 @@ public class CameraController {
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    public void updateCameraDynamicOptions(int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs) {
+    public void updateCameraDynamicOptions(int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs, float focusDistance, int kelvinValue) {
         if (cameraControl == null) return;
 
         Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
         CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
 
-        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
+        // White Balance Kelvin vs Preset selection
+        if (wbMode == 4) { // Custom Kelvin mode
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF);
+            builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
+            
+            // Map Kelvin value (2000K to 8000K) to custom RGB channel gains
+            float rGain = 1.0f + 1.5f * (1.0f - (kelvinValue - 2000) / 6000.0f);
+            float bGain = 1.0f + 1.5f * ((kelvinValue - 2000) / 6000.0f);
+            float gGain = 1.0f;
+            
+            RggbChannelVector gains = new RggbChannelVector(rGain, gGain, gGain, bGain);
+            builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_GAINS, gains);
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, getWBMode(wbMode));
+        }
 
+        // Manual Exposure
         if (proPanelVisible) {
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
             builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, currentISO);
             builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, currentShutterNs);
         } else {
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+        }
+
+        // Manual Focus Distance Slider
+        if (focusDistance >= 0.0f) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focusDistance);
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
         }
 
         camera2CameraControl.setCaptureRequestOptions(builder.build());
@@ -236,6 +266,15 @@ public class CameraController {
         cameraControl.startFocusAndMetering(action);
     }
 
+    public void takePicture(File file, ImageCapture.OnImageSavedCallback callback) {
+        if (imageCapture == null) {
+            callback.onError(new ImageCaptureException(ImageCapture.ERROR_CAMERA_CLOSED, "ImageCapture not bound", null));
+            return;
+        }
+        ImageCapture.OutputFileOptions outputOptions = new ImageCapture.OutputFileOptions.Builder(file).build();
+        imageCapture.takePicture(outputOptions, cameraExecutor, callback);
+    }
+
     public float getCurrentZoom() {
         return currentZoom;
     }
@@ -247,4 +286,3 @@ public class CameraController {
         }
     }
 }
-

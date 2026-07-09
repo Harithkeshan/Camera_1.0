@@ -8,21 +8,26 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.VideoView;
 
+import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
-
-import com.harithkeshan.procamera.R;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
 
 public class VideoPlayerActivity extends AppCompatActivity {
 
-    private VideoView videoView;
+    private PlayerView videoView;
+    private ExoPlayer player;
     private Button btnPlayPause;
     private ProgressBar loadingSpinner;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean isPlaying = false;
 
     @Override
+    @OptIn(markerClass = UnstableApi.class)
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_player);
@@ -49,38 +54,53 @@ public class VideoPlayerActivity extends AppCompatActivity {
             tvSlowMoLabel.setText(R.string.normal_speed);
         }
 
+        // Initialize ExoPlayer
+        player = new ExoPlayer.Builder(this).build();
+        videoView.setPlayer(player);
+
         // Set video
         if (videoUriString != null) {
             Uri videoUri = Uri.parse(videoUriString);
-            videoView.setVideoURI(videoUri);
+            MediaItem mediaItem = MediaItem.fromUri(videoUri);
+            player.setMediaItem(mediaItem);
+            player.prepare();
         }
 
-        videoView.setOnPreparedListener(mp -> {
-            // Hide loading spinner
-            loadingSpinner.setVisibility(View.GONE);
+        // Set custom playback speed for slow motion. 
+        // Setting pitch equal to speed disables the computationally heavy pitch correction,
+        // which can cause ExoPlayer to hang or fail to play at 0.25x speed.
+        player.setPlaybackParameters(new PlaybackParameters(playbackSpeed, playbackSpeed));
+        if (playbackSpeed < 1.0f) {
+            player.setVolume(0f); // Mute audio for slow motion
+        }
+        player.play();
 
-            // Set playback speed for slow motion
-            mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(playbackSpeed));
-            mp.start();
-            isPlaying = true;
-            btnPlayPause.setText(R.string.video_pause);
-        });
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (playbackState == Player.STATE_READY) {
+                    loadingSpinner.setVisibility(View.GONE);
+                    btnPlayPause.setText(player.isPlaying() ? R.string.video_pause : R.string.video_play);
+                } else if (playbackState == Player.STATE_ENDED) {
+                    btnPlayPause.setText(R.string.video_play);
+                }
+            }
 
-        videoView.setOnCompletionListener(mp -> {
-            isPlaying = false;
-            btnPlayPause.setText(R.string.video_play);
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                btnPlayPause.setText(isPlaying ? R.string.video_pause : R.string.video_play);
+            }
         });
 
         // Play/Pause button
         btnPlayPause.setOnClickListener(v -> {
-            if (isPlaying) {
-                videoView.pause();
-                isPlaying = false;
-                btnPlayPause.setText(R.string.video_play);
+            if (player.isPlaying()) {
+                player.pause();
             } else {
-                videoView.start();
-                isPlaying = true;
-                btnPlayPause.setText(R.string.video_pause);
+                if (player.getPlaybackState() == Player.STATE_ENDED) {
+                    player.seekTo(0);
+                }
+                player.play();
             }
         });
 
@@ -91,16 +111,18 @@ public class VideoPlayerActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (videoView != null && videoView.isPlaying()) {
-            videoView.pause();
-            isPlaying = false;
-            btnPlayPause.setText(R.string.video_play);
+        if (player != null && player.isPlaying()) {
+            player.pause();
         }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (player != null) {
+            player.release();
+            player = null;
+        }
         handler.removeCallbacksAndMessages(null);
     }
 }

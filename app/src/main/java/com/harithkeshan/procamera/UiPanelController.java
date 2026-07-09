@@ -6,9 +6,9 @@ import android.view.View;
 import android.view.animation.Animation;
 import android.view.animation.TranslateAnimation;
 import android.widget.ImageButton;
-import android.widget.Button;
-import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.ScrollView;
+import android.widget.LinearLayout;
 import androidx.core.content.ContextCompat;
 
 public class UiPanelController {
@@ -21,7 +21,6 @@ public class UiPanelController {
     private final LinearLayout proPanel;
     private final View dimOverlay;
     private final ImageButton btnSettings;
-    private final Button btnPro;
     
     private final Runnable onProPanelClosed;
     private final Runnable resetToAutoSettings;
@@ -30,14 +29,13 @@ public class UiPanelController {
     private boolean proPanelVisible = false;
 
     public UiPanelController(Context context, ScrollView settingsPanel, LinearLayout proPanel, 
-                             View dimOverlay, ImageButton btnSettings, Button btnPro,
+                             View dimOverlay, ImageButton btnSettings,
                              Runnable resetToAutoSettings, Runnable onProPanelClosed) {
         this.context = context;
         this.settingsPanel = settingsPanel;
         this.proPanel = proPanel;
         this.dimOverlay = dimOverlay;
         this.btnSettings = btnSettings;
-        this.btnPro = btnPro;
         this.resetToAutoSettings = resetToAutoSettings;
         this.onProPanelClosed = onProPanelClosed;
 
@@ -66,17 +64,21 @@ public class UiPanelController {
 
     public void openSettingsPanel() {
         settingsPanel.setVisibility(View.VISIBLE);
-        TranslateAnimation anim = new TranslateAnimation(-settingsPanel.getWidth(), 0, 0, 0);
+        // Slide up from bottom instead of left
+        TranslateAnimation anim = new TranslateAnimation(0, 0, settingsPanel.getHeight() > 0 ? settingsPanel.getHeight() : 1000, 0);
         anim.setDuration(ANIMATION_SLIDE_IN_MS);
         anim.setFillAfter(true);
         settingsPanel.startAnimation(anim);
         dimOverlay.setVisibility(View.VISIBLE);
         settingsPanelVisible = true;
-        btnSettings.setBackgroundTintList(ContextCompat.getColorStateList(context, android.R.color.holo_orange_dark));
+        if (btnSettings != null) {
+            btnSettings.setColorFilter(ContextCompat.getColor(context, R.color.brand_amber));
+        }
     }
 
     public void closeSettingsPanel() {
-        TranslateAnimation anim = new TranslateAnimation(0, -settingsPanel.getWidth(), 0, 0);
+        // Slide down to bottom instead of left
+        TranslateAnimation anim = new TranslateAnimation(0, 0, 0, settingsPanel.getHeight() > 0 ? settingsPanel.getHeight() : 1000);
         anim.setDuration(ANIMATION_SLIDE_OUT_MS);
         anim.setFillAfter(false);
         anim.setAnimationListener(new Animation.AnimationListener() {
@@ -89,22 +91,23 @@ public class UiPanelController {
         });
         settingsPanel.startAnimation(anim);
         settingsPanelVisible = false;
-        btnSettings.setBackgroundTintList(null);
+        if (btnSettings != null) {
+            btnSettings.clearColorFilter();
+        }
     }
 
     public void openProPanel() {
         proPanel.setVisibility(View.VISIBLE);
-        TranslateAnimation anim = new TranslateAnimation(0, 0, proPanel.getHeight(), 0);
+        TranslateAnimation anim = new TranslateAnimation(0, 0, proPanel.getHeight() > 0 ? proPanel.getHeight() : 1000, 0);
         anim.setDuration(ANIMATION_SLIDE_IN_MS);
         anim.setFillAfter(true);
         proPanel.startAnimation(anim);
-        dimOverlay.setVisibility(View.GONE); // dimOverlay not used for Pro panel
+        dimOverlay.setVisibility(View.VISIBLE); // Use dimOverlay for proPanel too to dismiss it by tapping outside
         proPanelVisible = true;
-        btnPro.setBackgroundTintList(ContextCompat.getColorStateList(context, android.R.color.holo_orange_dark));
     }
 
     public void closeProPanel() {
-        TranslateAnimation anim = new TranslateAnimation(0, 0, 0, proPanel.getHeight());
+        TranslateAnimation anim = new TranslateAnimation(0, 0, 0, proPanel.getHeight() > 0 ? proPanel.getHeight() : 1000);
         anim.setDuration(ANIMATION_SLIDE_OUT_MS);
         anim.setFillAfter(false);
         anim.setAnimationListener(new Animation.AnimationListener() {
@@ -112,40 +115,31 @@ public class UiPanelController {
             @Override public void onAnimationRepeat(Animation a) {}
             @Override public void onAnimationEnd(Animation a) {
                 proPanel.setVisibility(View.GONE);
-                if (settingsPanelVisible) dimOverlay.setVisibility(View.VISIBLE);
-                if (resetToAutoSettings != null) resetToAutoSettings.run();
+                if (settingsPanelVisible) {
+                    dimOverlay.setVisibility(View.VISIBLE);
+                } else {
+                    dimOverlay.setVisibility(View.GONE);
+                }
                 if (onProPanelClosed != null) onProPanelClosed.run();
             }
         });
         proPanel.startAnimation(anim);
         proPanelVisible = false;
-        btnPro.setBackgroundTintList(ContextCompat.getColorStateList(context, android.R.color.darker_gray));
     }
 
     private void setupDimOverlayTouch() {
         dimOverlay.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 if (settingsPanelVisible) {
-                    float x = event.getRawX();
-                    int[] loc = new int[2];
-                    settingsPanel.getLocationOnScreen(loc);
-                    if (x > loc[0] + settingsPanel.getWidth()) {
-                        closeSettingsPanel();
-                        return true;
-                    }
+                    closeSettingsPanel();
+                    return true;
                 }
                 if (proPanelVisible) {
-                    float y = event.getRawY();
-                    int[] loc = new int[2];
-                    proPanel.getLocationOnScreen(loc);
-                    if (y < loc[1]) {
-                        closeProPanel();
-                        return true;
-                    }
+                    closeProPanel();
+                    return true;
                 }
             }
             return false;
         });
     }
 }
-
