@@ -88,6 +88,7 @@ public class CameraController {
     private final TimeLapseManager timeLapseManager;
     private final ExecutorService cameraExecutor;
     private final Callbacks callbacks;
+    private CinematicBokehProcessor bokehProcessor;
 
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
@@ -113,6 +114,10 @@ public class CameraController {
         this.timeLapseManager = timeLapseManager;
         this.cameraExecutor = cameraExecutor;
         this.callbacks = callbacks;
+    }
+
+    public void setBokehProcessor(CinematicBokehProcessor bokehProcessor) {
+        this.bokehProcessor = bokehProcessor;
     }
 
     public Quality getQuality(int currentMode) {
@@ -390,14 +395,19 @@ public class CameraController {
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
 
-                faceDetectionAnalyzer.setUiComponents((FaceOverlayView) previewView.getRootView().findViewById(R.id.faceOverlay), previewView);
-                faceDetectionAnalyzer.setAutoFocusEnabled(autoFocus);
-                faceDetectionAnalyzer.setManualFocusActive(manualFocusActive);
-                faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
+                if (bokehProcessor != null) {
+                    bokehProcessor.setFrontCamera(isFrontCamera);
+                }
 
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
                     if (timeLapseManager != null) {
                         timeLapseManager.processImageForLuma(imageProxy);
+                    }
+                    if (bokehProcessor != null && bokehProcessor.isBokehActive()) {
+                        android.media.Image mediaImg = imageProxy.getImage();
+                        if (mediaImg != null) {
+                            bokehProcessor.processImage(mediaImg, imageProxy.getImageInfo().getRotationDegrees(), imageProxy.getWidth(), imageProxy.getHeight());
+                        }
                     }
                     faceDetectionAnalyzer.analyze(imageProxy);
                 });
@@ -478,12 +488,15 @@ public class CameraController {
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
         int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
+        int edgeMode = CaptureRequest.EDGE_MODE_FAST;
         if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
-            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL;
+            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
+            edgeMode = CaptureRequest.EDGE_MODE_OFF;
         } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
+            edgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
         }
-        extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST);
+        extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, edgeMode);
         extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
         extender.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY);
         extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE, CaptureRequest.SHADING_MODE_HIGH_QUALITY);
@@ -498,15 +511,18 @@ public class CameraController {
         Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
         CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
 
-        // Noise Reduction Mode
+        // Noise Reduction & Matching Edge Sharpening Mode
         int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
+        int edgeMode = CaptureRequest.EDGE_MODE_FAST;
         if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
-            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL;
+            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
+            edgeMode = CaptureRequest.EDGE_MODE_OFF;
         } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
+            edgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
         }
         builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
-        builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST);
+        builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, edgeMode);
 
         // White Balance Kelvin vs Preset selection
         if (wbMode == 4) { // Custom Kelvin mode

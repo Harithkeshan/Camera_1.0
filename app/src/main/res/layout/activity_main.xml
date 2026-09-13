@@ -17,6 +17,26 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- Cinematic 3D LUT Film Simulation Overlay -->
+    <com.harithkeshan.procamera.CinematicLutOverlayView
+        android:id="@+id/lutOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
+
+    <!-- Cinematic Bokeh Depth Overlay -->
+    <com.harithkeshan.procamera.CinematicBokehOverlayView
+        android:id="@+id/bokehOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
+
     <!-- Face Detection Overlay -->
     <com.harithkeshan.procamera.FaceOverlayView
         android:id="@+id/faceOverlay"
@@ -92,6 +112,11 @@
                 android:id="@+id/chipResFps"
                 style="@style/HudChip"
                 android:text="1080P 30" />
+
+            <TextView
+                android:id="@+id/chipLUT"
+                style="@style/HudChip"
+                android:text="LUT: NATURAL" />
         </LinearLayout>
 
         <TextView
@@ -147,7 +172,14 @@
             android:id="@+id/btnFaceTrack"
             style="@style/CameraIconButton"
             android:src="@android:drawable/ic_menu_compass"
+            android:layout_marginBottom="12dp"
             android:contentDescription="Toggle Face Tracking AF" />
+
+        <ImageButton
+            android:id="@+id/btnBokeh"
+            style="@style/CameraIconButton"
+            android:src="@android:drawable/btn_star_big_off"
+            android:contentDescription="Cinematic Bokeh Mode" />
 
     </LinearLayout>
 
@@ -766,6 +798,79 @@
 
             </LinearLayout>
 
+            <!-- CINEMATIC BOKEH (APERTURE) Section -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="CINEMATIC BOKEH (APERTURE)"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:letterSpacing="0.1"
+                android:layout_marginBottom="6dp"/>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginBottom="16dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnBokehOff"
+                        android:layout_width="75dp"
+                        android:layout_height="40dp"
+                        android:text="OFF"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="@color/brand_amber"
+                        android:layout_marginEnd="6dp"/>
+
+                    <Button
+                        android:id="@+id/btnBokehF4"
+                        android:layout_width="75dp"
+                        android:layout_height="40dp"
+                        android:text="f/4.0"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
+
+                    <Button
+                        android:id="@+id/btnBokehF28"
+                        android:layout_width="75dp"
+                        android:layout_height="40dp"
+                        android:text="f/2.8"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
+
+                    <Button
+                        android:id="@+id/btnBokehF20"
+                        android:layout_width="75dp"
+                        android:layout_height="40dp"
+                        android:text="f/2.0"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp"/>
+
+                    <Button
+                        android:id="@+id/btnBokehF14"
+                        android:layout_width="75dp"
+                        android:layout_height="40dp"
+                        android:text="f/1.4"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"/>
+
+                </LinearLayout>
+            </HorizontalScrollView>
+
             <!-- RESOLUTION & FPS Section -->
             <TextView
                 android:layout_width="wrap_content"
@@ -1208,6 +1313,150 @@
                 android:layout_width="55dp"
                 android:layout_height="wrap_content"
                 android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:gravity="end"/>
+        </LinearLayout>
+
+        <!-- ═══════════════════════════════════════════ -->
+        <!-- CINEMA FILM PROFILES (3D LUTs)              -->
+        <!-- ═══════════════════════════════════════════ -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/label_film_profiles"
+            android:textColor="#888888"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.05"
+            android:layout_marginBottom="8dp"/>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <Button
+                    android:id="@+id/btnFilmStd"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_std"
+                    android:textSize="11sp"
+                    android:textColor="#000000"
+                    android:backgroundTint="@color/brand_amber"
+                    android:layout_marginEnd="6dp"/>
+
+                <Button
+                    android:id="@+id/btnFilmKodak"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_kodak"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333"
+                    android:layout_marginEnd="6dp"/>
+
+                <Button
+                    android:id="@+id/btnFilmTeal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_teal"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333"
+                    android:layout_marginEnd="6dp"/>
+
+                <Button
+                    android:id="@+id/btnFilmLog"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_log"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333"
+                    android:layout_marginEnd="6dp"/>
+
+                <Button
+                    android:id="@+id/btnFilmEterna"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_eterna"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333"
+                    android:layout_marginEnd="6dp"/>
+
+                <Button
+                    android:id="@+id/btnFilmNoir"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="64dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/film_noir"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333"/>
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- LUT Intensity Slider -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="85dp"
+                android:layout_height="wrap_content"
+                android:text="@string/label_lut_intensity"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
+
+            <SeekBar
+                android:id="@+id/seekLutIntensity"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="100"
+                android:thumbTint="@color/brand_amber"
+                android:progressTint="@color/brand_amber"
+                android:trackTint="#33FFFFFF"
+                android:contentDescription="Film Simulation LUT Intensity" />
+
+            <TextView
+                android:id="@+id/tvLutIntensity"
+                android:layout_width="55dp"
+                android:layout_height="wrap_content"
+                android:text="100%"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold"

@@ -73,4 +73,12 @@
     <string name="nr_minimal">MINIMAL</string>
     <string name="nr_fast">FAST</string>
     <string name="nr_high_quality">HIGH QUALITY</string>
+    <string name="label_film_profiles">CINEMA FILM PROFILES (3D LUT)</string>
+    <string name="film_std">NATURAL</string>
+    <string name="film_kodak">KODAK 2383</string>
+    <string name="film_teal">TEAL &amp; ORANGE</string>
+    <string name="film_log">CINE-LOG</string>
+    <string name="film_eterna">FUJI ETERNA</string>
+    <string name="film_noir">MONO NOIR</string>
+    <string name="label_lut_intensity">LUT INTENSITY</string>
 </resources>

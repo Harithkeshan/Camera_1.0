@@ -55,8 +55,9 @@ dependencies {
     // Slow motion metadata
     implementation("com.googlecode.mp4parser:isoparser:1.1.22")
     
-    // ML Kit Face Detection
+    // ML Kit Face Detection & Selfie Segmentation
     implementation("com.google.mlkit:face-detection:16.1.5")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta4")
     
     // FFmpeg
     implementation("com.github.yangjie10930:EpMedia:v1.0.1")

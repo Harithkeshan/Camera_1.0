@@ -47,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
 
     private PreviewView previewView;
     private FaceOverlayView faceOverlay;
+    private CinematicBokehOverlayView bokehOverlay;
     private GuidelinesOverlayView guidelinesOverlay;
 
     // HUD Info Chips
@@ -58,13 +59,16 @@ public class MainActivity extends AppCompatActivity {
     private ShapeableImageView btnGallery;
 
     // Left Sidebar buttons
-    private ImageButton btnSettings, btnFlash, btnStab, btnFaceTrack;
+    private ImageButton btnSettings, btnFlash, btnStab, btnFaceTrack, btnBokeh;
 
     // Settings panel controls
     private Button btnWB, btnFocus;
     // Noise Reduction buttons
     private Button btnNrMinimal, btnNrFast, btnNrHigh;
     private CameraController.NoiseReductionMode currentNrMode = CameraController.NoiseReductionMode.FAST;
+    // Cinematic Bokeh Aperture buttons
+    private Button btnBokehOff, btnBokehF4, btnBokehF28, btnBokehF20, btnBokehF14;
+    private CinematicBokehProcessor.Aperture currentBokehAperture = CinematicBokehProcessor.Aperture.OFF;
     // Resolution buttons
     private Button btn4K30, btn1080p30, btn1080p24, btn1080p60, btn720p30, btn720p60, btn720p120;
     
@@ -77,6 +81,15 @@ public class MainActivity extends AppCompatActivity {
     private SeekBar seekISO, seekShutter, seekKelvin, seekFocusDist;
     private TextView tvISO, tvShutter, tvKelvin, tvFocusDist;
     private Button btnResetAuto;
+
+    // Cinematic 3D LUT Overlay & Film Simulation Profiles
+    private CinematicLutOverlayView lutOverlay;
+    private TextView chipLUT;
+    private Button btnFilmStd, btnFilmKodak, btnFilmTeal, btnFilmLog, btnFilmEterna, btnFilmNoir;
+    private SeekBar seekLutIntensity;
+    private TextView tvLutIntensity;
+    private FilmSimulationProfile.ProfileType currentFilmProfile = FilmSimulationProfile.ProfileType.NATURAL;
+    private float currentLutIntensity = 1.0f;
     
     // Grid & Sensor (Inside settings)
     private RadioGroup radioGroupGrid;
@@ -159,6 +172,7 @@ public class MainActivity extends AppCompatActivity {
     private UiPanelController uiPanelController;
     private SensorController sensorController;
     private FaceDetectionAnalyzer faceDetectionAnalyzer;
+    private CinematicBokehProcessor cinematicBokehProcessor;
     private TimeLapseManager timeLapseManager;
     private ExecutorService cameraExecutor;
 
@@ -177,6 +191,14 @@ public class MainActivity extends AppCompatActivity {
         cameraExecutor = Executors.newSingleThreadExecutor();
         faceDetectionAnalyzer = new FaceDetectionAnalyzer();
         timeLapseManager = new TimeLapseManager(this);
+        cinematicBokehProcessor = new CinematicBokehProcessor();
+        cinematicBokehProcessor.setCallback((mask, w, h, rot, isFront, aperture) -> {
+            runOnUiThread(() -> {
+                if (bokehOverlay != null) {
+                    bokehOverlay.updateMask(mask, w, h, rot, isFront, aperture);
+                }
+            });
+        });
 
         initControllers();
         setupListeners();
@@ -215,6 +237,7 @@ public class MainActivity extends AppCompatActivity {
     private void initViews() {
         previewView = findViewById(R.id.previewView);
         faceOverlay = findViewById(R.id.faceOverlay);
+        bokehOverlay = findViewById(R.id.bokehOverlay);
         tvStatus = findViewById(R.id.tvStatus);
         if (tvStatus == null) {
             tvStatus = new TextView(this); // null-safety backup
@@ -228,6 +251,7 @@ public class MainActivity extends AppCompatActivity {
         btnStab = findViewById(R.id.btnStab);
         btnFlash = findViewById(R.id.btnFlash);
         btnFaceTrack = findViewById(R.id.btnFaceTrack);
+        btnBokeh = findViewById(R.id.btnBokeh);
         zoomButtons = findViewById(R.id.zoomButtons);
         btnZoom05 = findViewById(R.id.btnZoom05);
         btnZoom1 = findViewById(R.id.btnZoom1);
@@ -261,6 +285,11 @@ public class MainActivity extends AppCompatActivity {
         btnNrMinimal = findViewById(R.id.btnNrMinimal);
         btnNrFast = findViewById(R.id.btnNrFast);
         btnNrHigh = findViewById(R.id.btnNrHigh);
+        btnBokehOff = findViewById(R.id.btnBokehOff);
+        btnBokehF4 = findViewById(R.id.btnBokehF4);
+        btnBokehF28 = findViewById(R.id.btnBokehF28);
+        btnBokehF20 = findViewById(R.id.btnBokehF20);
+        btnBokehF14 = findViewById(R.id.btnBokehF14);
         guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
         radioGroupGrid = findViewById(R.id.radioGroupGrid);
         switchStraighten = findViewById(R.id.switchStraighten);
@@ -288,6 +317,21 @@ public class MainActivity extends AppCompatActivity {
         chipShutter = findViewById(R.id.chipShutter);
         chipWB = findViewById(R.id.chipWB);
         chipResFps = findViewById(R.id.chipResFps);
+        chipLUT = findViewById(R.id.chipLUT);
+
+        lutOverlay = findViewById(R.id.lutOverlay);
+        if (lutOverlay != null) {
+            lutOverlay.setTargetPreviewView(previewView);
+        }
+
+        btnFilmStd = findViewById(R.id.btnFilmStd);
+        btnFilmKodak = findViewById(R.id.btnFilmKodak);
+        btnFilmTeal = findViewById(R.id.btnFilmTeal);
+        btnFilmLog = findViewById(R.id.btnFilmLog);
+        btnFilmEterna = findViewById(R.id.btnFilmEterna);
+        btnFilmNoir = findViewById(R.id.btnFilmNoir);
+        seekLutIntensity = findViewById(R.id.seekLutIntensity);
+        tvLutIntensity = findViewById(R.id.tvLutIntensity);
         
         tvModePhoto = findViewById(R.id.tvModePhoto);
         tvModeVideo = findViewById(R.id.tvModeVideo);
@@ -354,6 +398,7 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+        cameraController.setBokehProcessor(cinematicBokehProcessor);
 
         recordingController = new RecordingController(this, new RecordingController.Callbacks() {
             @Override
@@ -454,7 +499,34 @@ public class MainActivity extends AppCompatActivity {
         if (chipISO != null) chipISO.setOnClickListener(proToggler);
         if (chipShutter != null) chipShutter.setOnClickListener(proToggler);
         if (chipWB != null) chipWB.setOnClickListener(proToggler);
+        if (chipLUT != null) chipLUT.setOnClickListener(proToggler);
         if (chipResFps != null) chipResFps.setOnClickListener(v -> uiPanelController.toggleSettingsPanel());
+
+        if (btnFilmStd != null) btnFilmStd.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.NATURAL, currentLutIntensity));
+        if (btnFilmKodak != null) btnFilmKodak.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.KODAK_2383, currentLutIntensity));
+        if (btnFilmTeal != null) btnFilmTeal.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.TEAL_AND_ORANGE, currentLutIntensity));
+        if (btnFilmLog != null) btnFilmLog.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.CINE_LOG, currentLutIntensity));
+        if (btnFilmEterna != null) btnFilmEterna.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.FUJI_ETERNA, currentLutIntensity));
+        if (btnFilmNoir != null) btnFilmNoir.setOnClickListener(v -> updateFilmProfile(FilmSimulationProfile.ProfileType.MONOCHROME_NOIR, currentLutIntensity));
+
+        if (seekLutIntensity != null) {
+            seekLutIntensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    currentLutIntensity = progress / 100.0f;
+                    if (tvLutIntensity != null) {
+                        tvLutIntensity.setText(progress + "%");
+                    }
+                    if (lutOverlay != null) {
+                        lutOverlay.setIntensity(currentLutIntensity);
+                    }
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                    savePreference("lut_intensity", currentLutIntensity);
+                }
+            });
+        }
 
         btnFlash.setOnClickListener(v -> {
             flashOn = !flashOn;
@@ -510,6 +582,22 @@ public class MainActivity extends AppCompatActivity {
             btnFaceTrack.setColorFilter(faceTrackActive ? ContextCompat.getColor(this, R.color.brand_amber) : ContextCompat.getColor(this, R.color.white));
             Toast.makeText(this, "Face Tracking: " + (faceTrackActive ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
         });
+
+        btnBokeh.setOnClickListener(v -> {
+            if (currentBokehAperture == CinematicBokehProcessor.Aperture.OFF) {
+                updateBokehAperture(CinematicBokehProcessor.Aperture.F2_0);
+                Toast.makeText(this, "Cinematic Bokeh: f/2.0 ON", Toast.LENGTH_SHORT).show();
+            } else {
+                updateBokehAperture(CinematicBokehProcessor.Aperture.OFF);
+                Toast.makeText(this, "Cinematic Bokeh: OFF", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        btnBokehOff.setOnClickListener(v -> updateBokehAperture(CinematicBokehProcessor.Aperture.OFF));
+        btnBokehF4.setOnClickListener(v -> updateBokehAperture(CinematicBokehProcessor.Aperture.F4_0));
+        btnBokehF28.setOnClickListener(v -> updateBokehAperture(CinematicBokehProcessor.Aperture.F2_8));
+        btnBokehF20.setOnClickListener(v -> updateBokehAperture(CinematicBokehProcessor.Aperture.F2_0));
+        btnBokehF14.setOnClickListener(v -> updateBokehAperture(CinematicBokehProcessor.Aperture.F1_4));
 
         btnZoom05.setOnClickListener(v -> handleZoomButtonClick(0.5f));
         btnZoom1.setOnClickListener(v -> handleZoomButtonClick(1.0f));
@@ -1039,7 +1127,45 @@ public class MainActivity extends AppCompatActivity {
                 String[] modeNames = {"4K 30", "1080p 30", "1080p 24", "1080p 60", "720p 30", "720p 60", "720p 120"};
                 chipResFps.setText(modeNames[currentMode].toUpperCase(Locale.US));
             }
+
+            if (chipLUT != null) {
+                chipLUT.setText("LUT: " + currentFilmProfile.getDisplayName().toUpperCase(Locale.US));
+            }
         });
+    }
+
+    private void updateFilmProfile(FilmSimulationProfile.ProfileType profile, float intensity) {
+        this.currentFilmProfile = profile;
+        this.currentLutIntensity = intensity;
+
+        if (lutOverlay != null) {
+            lutOverlay.setProfile(profile, intensity);
+        }
+
+        if (chipLUT != null) {
+            chipLUT.setText("LUT: " + profile.getDisplayName().toUpperCase(Locale.US));
+        }
+
+        int activeColor = ContextCompat.getColor(this, R.color.brand_amber);
+        int inactiveColor = 0xFF333333;
+        int activeTextColor = 0xFF000000;
+        int inactiveTextColor = 0xFFFFFFFF;
+
+        updateFilmButtonState(btnFilmStd, profile == FilmSimulationProfile.ProfileType.NATURAL, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+        updateFilmButtonState(btnFilmKodak, profile == FilmSimulationProfile.ProfileType.KODAK_2383, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+        updateFilmButtonState(btnFilmTeal, profile == FilmSimulationProfile.ProfileType.TEAL_AND_ORANGE, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+        updateFilmButtonState(btnFilmLog, profile == FilmSimulationProfile.ProfileType.CINE_LOG, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+        updateFilmButtonState(btnFilmEterna, profile == FilmSimulationProfile.ProfileType.FUJI_ETERNA, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+        updateFilmButtonState(btnFilmNoir, profile == FilmSimulationProfile.ProfileType.MONOCHROME_NOIR, activeColor, inactiveColor, activeTextColor, inactiveTextColor);
+
+        savePreference("film_profile", profile.name());
+        savePreference("lut_intensity", intensity);
+    }
+
+    private void updateFilmButtonState(Button btn, boolean isSelected, int activeColor, int inactiveColor, int activeTextColor, int inactiveTextColor) {
+        if (btn == null) return;
+        btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(isSelected ? activeColor : inactiveColor));
+        btn.setTextColor(isSelected ? activeTextColor : inactiveTextColor);
     }
 
     private void selectTLMode(TimeLapseManager.TLMode mode) {
@@ -1104,6 +1230,9 @@ public class MainActivity extends AppCompatActivity {
         currentShutterNs = 33_333_333L;
         currentFocusDist = -1.0f;
         wbMode = 0; // Auto
+        updateFilmProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
+        if (seekLutIntensity != null) seekLutIntensity.setProgress(100);
+        if (tvLutIntensity != null) tvLutIntensity.setText("100%");
         updateCameraOptions();
         tvStatus.setText("Auto");
     }
@@ -1244,6 +1373,31 @@ public class MainActivity extends AppCompatActivity {
         tvStatus.setText("NR: " + modeName);
     }
 
+    private void updateBokehAperture(CinematicBokehProcessor.Aperture aperture) {
+        this.currentBokehAperture = aperture;
+        if (cinematicBokehProcessor != null) {
+            cinematicBokehProcessor.setAperture(aperture);
+        }
+        if (bokehOverlay != null && aperture == CinematicBokehProcessor.Aperture.OFF) {
+            bokehOverlay.clear();
+        }
+
+        int active = ContextCompat.getColor(this, R.color.brand_amber);
+        int grey = 0xFF333333;
+        if (btnBokehOff != null) btnBokehOff.setBackgroundTintList(android.content.res.ColorStateList.valueOf(aperture == CinematicBokehProcessor.Aperture.OFF ? active : grey));
+        if (btnBokehF4 != null) btnBokehF4.setBackgroundTintList(android.content.res.ColorStateList.valueOf(aperture == CinematicBokehProcessor.Aperture.F4_0 ? active : grey));
+        if (btnBokehF28 != null) btnBokehF28.setBackgroundTintList(android.content.res.ColorStateList.valueOf(aperture == CinematicBokehProcessor.Aperture.F2_8 ? active : grey));
+        if (btnBokehF20 != null) btnBokehF20.setBackgroundTintList(android.content.res.ColorStateList.valueOf(aperture == CinematicBokehProcessor.Aperture.F2_0 ? active : grey));
+        if (btnBokehF14 != null) btnBokehF14.setBackgroundTintList(android.content.res.ColorStateList.valueOf(aperture == CinematicBokehProcessor.Aperture.F1_4 ? active : grey));
+
+        if (btnBokeh != null) {
+            btnBokeh.setColorFilter(aperture != CinematicBokehProcessor.Aperture.OFF ? active : ContextCompat.getColor(this, R.color.white));
+        }
+
+        savePreference("bokeh_aperture", aperture.name());
+        tvStatus.setText("Bokeh: " + aperture.label);
+    }
+
     private void startTimer() {
         secondsElapsed = 0;
         tvTimer.setVisibility(View.VISIBLE);
@@ -1295,6 +1449,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         cameraExecutor.shutdown();
         if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.stop();
+        if (cinematicBokehProcessor != null) cinematicBokehProcessor.close();
         if (sensorController != null) sensorController.stopSensorListening();
         if (timeLapseManager != null) timeLapseManager.release();
     }
@@ -1404,6 +1559,29 @@ public class MainActivity extends AppCompatActivity {
             currentNrMode = CameraController.NoiseReductionMode.FAST;
         }
         updateNoiseReductionSelection(currentNrMode);
+
+        String bokehName = pref.getString("bokeh_aperture", CinematicBokehProcessor.Aperture.OFF.name());
+        try {
+            currentBokehAperture = CinematicBokehProcessor.Aperture.valueOf(bokehName);
+        } catch (Exception e) {
+            currentBokehAperture = CinematicBokehProcessor.Aperture.OFF;
+        }
+        updateBokehAperture(currentBokehAperture);
+
+        String filmName = pref.getString("film_profile", FilmSimulationProfile.ProfileType.NATURAL.name());
+        try {
+            currentFilmProfile = FilmSimulationProfile.ProfileType.valueOf(filmName);
+        } catch (Exception e) {
+            currentFilmProfile = FilmSimulationProfile.ProfileType.NATURAL;
+        }
+        currentLutIntensity = pref.getFloat("lut_intensity", 1.0f);
+        if (seekLutIntensity != null) {
+            seekLutIntensity.setProgress((int)(currentLutIntensity * 100));
+        }
+        if (tvLutIntensity != null) {
+            tvLutIntensity.setText((int)(currentLutIntensity * 100) + "%");
+        }
+        updateFilmProfile(currentFilmProfile, currentLutIntensity);
 
         updateModeButtons();
         setAppMode(loadedAppMode);
