@@ -1,5 +1,7 @@
 package com.harithkeshan.procamera;
 
+import com.harithkeshan.procamera.R;
+
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;

@@ -103,9 +103,14 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
                         if (!faces.isEmpty() && autoFocusEnabled && cameraControl != null && !manualFocusActive) {
                             Face firstFace = faces.get(0);
                             android.graphics.Rect bounds = firstFace.getBoundingBox();
+                            // ML Kit applies rotation, so bounding box X/Y are in portrait space.
+                            // But imageProxy width/height are raw sensor (landscape).
+                            // Effective: width = imageHeight, height = imageWidth after 90° rotation.
+                            float effectiveW = height; // imageHeight becomes portrait width
+                            float effectiveH = width;  // imageWidth becomes portrait height
                             tapToFocus(
-                                    bounds.centerX() / (float) width,
-                                    bounds.centerY() / (float) height
+                                    bounds.centerX() / effectiveW,
+                                    bounds.centerY() / effectiveH
                             );
                         }
                     })
@@ -129,7 +134,7 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         // Convert normalized coordinates (from image analysis) to preview view coordinates
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(normalizedX * previewView.getWidth(), normalizedY * previewView.getHeight());
-        FocusMeteringAction action = new FocusMeteringAction.Builder(point).build();
+        FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).build();
         cameraControl.startFocusAndMetering(action);
     }
 

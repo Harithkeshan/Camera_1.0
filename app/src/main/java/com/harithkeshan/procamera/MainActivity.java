@@ -1,5 +1,7 @@
 package com.harithkeshan.procamera;
 
+import com.harithkeshan.procamera.R;
+
 import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -60,6 +62,9 @@ public class MainActivity extends AppCompatActivity {
 
     // Settings panel controls
     private Button btnWB, btnFocus;
+    // Noise Reduction buttons
+    private Button btnNrMinimal, btnNrFast, btnNrHigh;
+    private CameraController.NoiseReductionMode currentNrMode = CameraController.NoiseReductionMode.FAST;
     // Resolution buttons
     private Button btn4K30, btn1080p30, btn1080p24, btn1080p60, btn720p30, btn720p60, btn720p120;
     
@@ -126,7 +131,7 @@ public class MainActivity extends AppCompatActivity {
     private int currentSloMoFps = 120; // default slow mo target 120 FPS
     
     // App Mode: 0=PHOTO, 1=VIDEO, 2=SLOW-MO, 3=TIME-LAPSE
-    private int appMode = 0;
+    private int appMode = 1;
     private float currentFocusDist = -1.0f; // -1.0f means AUTO
     private int currentKelvin = 5500;
     private boolean faceTrackActive = true;
@@ -156,6 +161,11 @@ public class MainActivity extends AppCompatActivity {
     private FaceDetectionAnalyzer faceDetectionAnalyzer;
     private TimeLapseManager timeLapseManager;
     private ExecutorService cameraExecutor;
+
+    private final Runnable resetManualFocusRunnable = () -> {
+        manualFocusActive = false;
+        if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(false);
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -248,6 +258,9 @@ public class MainActivity extends AppCompatActivity {
         seekLapseCustom = findViewById(R.id.seekLapseCustom);
         btnFocus = findViewById(R.id.btnFocus);
         btnWB = findViewById(R.id.btnWB);
+        btnNrMinimal = findViewById(R.id.btnNrMinimal);
+        btnNrFast = findViewById(R.id.btnNrFast);
+        btnNrHigh = findViewById(R.id.btnNrHigh);
         guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
         radioGroupGrid = findViewById(R.id.radioGroupGrid);
         switchStraighten = findViewById(R.id.switchStraighten);
@@ -329,6 +342,15 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     Toast.makeText(MainActivity.this, "High FPS not supported (Heat Warning)", Toast.LENGTH_LONG).show();
                     setMode(1);
+                });
+            }
+
+            @Override
+            public void onLensesDiscovered(java.util.List<CameraController.LensInfo> lenses, boolean hasUltraWide, boolean hasTelephoto) {
+                runOnUiThread(() -> {
+                    if (!isFrontCamera) {
+                        btnZoom05.setVisibility(hasUltraWide ? View.VISIBLE : View.GONE);
+                    }
                 });
             }
         });
@@ -460,6 +482,13 @@ public class MainActivity extends AppCompatActivity {
         btnFlip.setOnClickListener(v -> {
             isFrontCamera = !isFrontCamera;
             flashOn = false;
+            cameraController.resetZoomToDefault();
+            updateZoomButtons(1.0f);
+            if (isFrontCamera) {
+                btnZoom05.setVisibility(View.GONE);
+            } else {
+                btnZoom05.setVisibility(cameraController.hasUltraWide() ? View.VISIBLE : View.GONE);
+            }
             if (recordingController.isRecording()) {
                 recordingController.stopCurrentSegment(cameraController.getFPS(currentMode), false);
                 tvStatus.setText("Switching camera...");
@@ -482,10 +511,10 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Face Tracking: " + (faceTrackActive ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
         });
 
-        btnZoom05.setOnClickListener(v -> smoothZoomTo(0.5f));
-        btnZoom1.setOnClickListener(v -> smoothZoomTo(1.0f));
-        btnZoom2.setOnClickListener(v -> smoothZoomTo(2.0f));
-        btnZoom3.setOnClickListener(v -> smoothZoomTo(3.0f));
+        btnZoom05.setOnClickListener(v -> handleZoomButtonClick(0.5f));
+        btnZoom1.setOnClickListener(v -> handleZoomButtonClick(1.0f));
+        btnZoom2.setOnClickListener(v -> handleZoomButtonClick(2.0f));
+        btnZoom3.setOnClickListener(v -> handleZoomButtonClick(3.0f));
 
         btn4K30.setOnClickListener(v -> setMode(0));
         btn1080p30.setOnClickListener(v -> setMode(1));
@@ -512,6 +541,10 @@ public class MainActivity extends AppCompatActivity {
             savePreference("wbMode", wbMode);
             updateCameraOptions();
         });
+
+        btnNrMinimal.setOnClickListener(v -> updateNoiseReductionSelection(CameraController.NoiseReductionMode.MINIMAL));
+        btnNrFast.setOnClickListener(v -> updateNoiseReductionSelection(CameraController.NoiseReductionMode.FAST));
+        btnNrHigh.setOnClickListener(v -> updateNoiseReductionSelection(CameraController.NoiseReductionMode.HIGH_QUALITY));
 
         btnFocus.setOnClickListener(v -> {
             autoFocus = !autoFocus;
@@ -645,9 +678,27 @@ public class MainActivity extends AppCompatActivity {
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override
                     public boolean onScale(ScaleGestureDetector detector) {
-                        float zoom = cameraController.getCurrentZoom() * detector.getScaleFactor();
-                        zoom = Math.max(CameraController.MIN_ZOOM, Math.min(zoom, CameraController.MAX_ZOOM));
-                        smoothZoomTo(zoom);
+                        float current = cameraController.getCurrentZoom();
+                        float nextZoom = current * detector.getScaleFactor();
+                        nextZoom = Math.max(cameraController.getMinZoom(), Math.min(nextZoom, cameraController.getMaxZoom()));
+
+                        if (cameraController.needsLensSwitch(nextZoom)) {
+                            if (!isAnyRecordingActive()) {
+                                cameraController.setCurrentLensType(cameraController.mapUserZoomToLensType(nextZoom));
+                                cameraController.setCurrentZoom(nextZoom);
+                                startCameraSource();
+                                updateZoomButtons(nextZoom);
+                                tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", nextZoom));
+                            } else {
+                                cameraController.setCurrentZoom(nextZoom);
+                                updateZoomButtons(nextZoom);
+                                tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", nextZoom));
+                            }
+                        } else {
+                            cameraController.setCurrentZoom(nextZoom);
+                            updateZoomButtons(nextZoom);
+                            tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", nextZoom));
+                        }
                         return true;
                     }
                 });
@@ -659,18 +710,40 @@ public class MainActivity extends AppCompatActivity {
                 else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
                     long touchDuration = System.currentTimeMillis() - (long) v.getTag();
                     if (touchDuration >= LONG_PRESS_DURATION_MS) {
+                        // Reset focus distance to AUTO so hardware AF is active for focus lock
+                        currentFocusDist = -1.0f;
+                        autoFocus = true;
+                        seekFocusDist.setProgress(0);
+                        tvFocusDist.setText("AUTO");
+                        btnFocus.setText("AF  —  Auto Focus");
+                        btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+                        updateCameraOptions();
+
+                        // Cancel any pending tap-focus auto-reset timer and lock focus permanently until next tap/slider change
+                        timerHandler.removeCallbacks(resetManualFocusRunnable);
+                        manualFocusActive = true;
+                        if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(true);
+
                         cameraController.lockFocusAt(event.getX(), event.getY());
                         tvStatus.setText("Focus Locked!");
                         Toast.makeText(this, "Focus Locked!", Toast.LENGTH_SHORT).show();
                     } else if (!scaleGestureDetector.isInProgress()) {
+                        // Reset focus distance to AUTO so hardware AF is active for tap to focus
+                        currentFocusDist = -1.0f;
+                        autoFocus = true;
+                        seekFocusDist.setProgress(0);
+                        tvFocusDist.setText("AUTO");
+                        btnFocus.setText("AF  —  Auto Focus");
+                        btnFocus.setBackgroundTintList(ContextCompat.getColorStateList(this, android.R.color.darker_gray));
+                        updateCameraOptions();
+
+                        timerHandler.removeCallbacks(resetManualFocusRunnable);
                         manualFocusActive = true;
                         if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(true);
+
                         cameraController.tapToFocus(event.getX(), event.getY());
                         tvStatus.setText("Focusing...");
-                        timerHandler.postDelayed(() -> {
-                            manualFocusActive = false;
-                            if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setManualFocusActive(false);
-                        }, FOCUS_RESET_DELAY_MS);
+                        timerHandler.postDelayed(resetManualFocusRunnable, FOCUS_RESET_DELAY_MS);
                     }
                 }
             }
@@ -833,7 +906,7 @@ public class MainActivity extends AppCompatActivity {
         tvModeVideo.setOnClickListener(v -> setAppMode(1));
         tvModeSlowMo.setOnClickListener(v -> setAppMode(2));
         tvModeLapse.setOnClickListener(v -> setAppMode(3));
-        setAppMode(0); // PHOTO default
+        setAppMode(1); // VIDEO default
     }
 
     private void setAppMode(int mode) {
@@ -852,14 +925,20 @@ public class MainActivity extends AppCompatActivity {
         if (mode == 0) {
             selectedTab = tvModePhoto;
             btnRecord.setImageResource(R.drawable.bg_shutter_photo);
-            if (zoomButtons != null) zoomButtons.setVisibility(View.VISIBLE);
+            if (zoomButtons != null) {
+                zoomButtons.setVisibility(View.VISIBLE);
+                btnZoom05.setVisibility((!isFrontCamera && cameraController.hasUltraWide()) ? View.VISIBLE : View.GONE);
+            }
             if (slowMoButtons != null) slowMoButtons.setVisibility(View.GONE);
             if (lapseButtons != null) lapseButtons.setVisibility(View.GONE);
             if (lapseCustomSeekPanel != null) lapseCustomSeekPanel.setVisibility(View.GONE);
         } else if (mode == 1) {
             selectedTab = tvModeVideo;
             btnRecord.setImageResource(R.drawable.bg_shutter_video);
-            if (zoomButtons != null) zoomButtons.setVisibility(View.VISIBLE);
+            if (zoomButtons != null) {
+                zoomButtons.setVisibility(View.VISIBLE);
+                btnZoom05.setVisibility((!isFrontCamera && cameraController.hasUltraWide()) ? View.VISIBLE : View.GONE);
+            }
             if (slowMoButtons != null) slowMoButtons.setVisibility(View.GONE);
             if (lapseButtons != null) lapseButtons.setVisibility(View.GONE);
             if (lapseCustomSeekPanel != null) lapseCustomSeekPanel.setVisibility(View.GONE);
@@ -1053,7 +1132,38 @@ public class MainActivity extends AppCompatActivity {
         startCameraSource();
     }
 
+    private void handleZoomButtonClick(float targetZoom) {
+        if (cameraController.needsLensSwitch(targetZoom)) {
+            if (isAnyRecordingActive()) {
+                smoothZoomTo(targetZoom);
+                return;
+            }
+            cameraController.setCurrentLensType(cameraController.mapUserZoomToLensType(targetZoom));
+            cameraController.setCurrentZoom(targetZoom);
+            startCameraSource();
+            updateZoomButtons(targetZoom);
+            tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", targetZoom));
+        } else {
+            smoothZoomTo(targetZoom);
+        }
+    }
+
     private void smoothZoomTo(float targetZoom) {
+        if (cameraController.needsLensSwitch(targetZoom)) {
+            if (isAnyRecordingActive()) {
+                cameraController.setCurrentZoom(targetZoom);
+                updateZoomButtons(targetZoom);
+                tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", targetZoom));
+                return;
+            }
+            cameraController.setCurrentLensType(cameraController.mapUserZoomToLensType(targetZoom));
+            cameraController.setCurrentZoom(targetZoom);
+            startCameraSource();
+            updateZoomButtons(targetZoom);
+            tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", targetZoom));
+            return;
+        }
+
         android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(cameraController.getCurrentZoom(), targetZoom);
         animator.setDuration(ZOOM_ANIMATION_DURATION_MS);
         animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
@@ -1063,7 +1173,7 @@ public class MainActivity extends AppCompatActivity {
         });
         animator.start();
         updateZoomButtons(targetZoom);
-        tvStatus.setText("Zoom: " + targetZoom + "x");
+        tvStatus.setText(String.format(java.util.Locale.US, "Zoom: %.1fx", targetZoom));
     }
 
     private void updateZoomButtons(float zoom) {
@@ -1116,6 +1226,22 @@ public class MainActivity extends AppCompatActivity {
         btn720p30.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 4 ? active : grey));
         btn720p60.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 5 ? active : grey));
         btn720p120.setBackgroundTintList(ContextCompat.getColorStateList(this, currentMode == 6 ? active : grey));
+    }
+
+    private void updateNoiseReductionSelection(CameraController.NoiseReductionMode mode) {
+        currentNrMode = mode;
+        if (cameraController != null) {
+            cameraController.setNoiseReductionMode(mode);
+            updateCameraOptions();
+        }
+        int active = ContextCompat.getColor(this, R.color.brand_amber);
+        int grey = 0xFF333333;
+        if (btnNrMinimal != null) btnNrMinimal.setBackgroundTintList(android.content.res.ColorStateList.valueOf(mode == CameraController.NoiseReductionMode.MINIMAL ? active : grey));
+        if (btnNrFast != null) btnNrFast.setBackgroundTintList(android.content.res.ColorStateList.valueOf(mode == CameraController.NoiseReductionMode.FAST ? active : grey));
+        if (btnNrHigh != null) btnNrHigh.setBackgroundTintList(android.content.res.ColorStateList.valueOf(mode == CameraController.NoiseReductionMode.HIGH_QUALITY ? active : grey));
+        savePreference("noise_reduction_mode", mode.name());
+        String modeName = mode == CameraController.NoiseReductionMode.MINIMAL ? "Minimal" : (mode == CameraController.NoiseReductionMode.FAST ? "Fast" : "High Quality");
+        tvStatus.setText("NR: " + modeName);
     }
 
     private void startTimer() {
@@ -1231,7 +1357,7 @@ public class MainActivity extends AppCompatActivity {
         currentKelvin = pref.getInt("currentKelvin", 5500);
         currentSloMoFps = pref.getInt("currentSloMoFps", 120);
         
-        int loadedAppMode = pref.getInt("appMode", 0);
+        int loadedAppMode = pref.getInt("appMode", 1);
 
         // Update seekbars progress to restore loaded preferences
         seekISO.setProgress((int)(((currentISO - ISO_MIN) / (double)(ISO_MAX - ISO_MIN)) * 100));
@@ -1270,6 +1396,14 @@ public class MainActivity extends AppCompatActivity {
         seekKelvin.setEnabled(wbMode == 4);
         seekKelvin.setAlpha(wbMode == 4 ? 1.0f : 0.4f);
         btnWB.setText(wbModes[wbMode]);
+
+        String nrName = pref.getString("noise_reduction_mode", CameraController.NoiseReductionMode.FAST.name());
+        try {
+            currentNrMode = CameraController.NoiseReductionMode.valueOf(nrName);
+        } catch (Exception e) {
+            currentNrMode = CameraController.NoiseReductionMode.FAST;
+        }
+        updateNoiseReductionSelection(currentNrMode);
 
         updateModeButtons();
         setAppMode(loadedAppMode);

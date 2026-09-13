@@ -69,4 +69,8 @@
     <string name="desc_gallery">Open Gallery</string>
     <string name="pro_settings_header">PRO CONTROLS</string>
     <string name="fps_4k_30">4K 30</string>
+    <string name="label_noise_reduction">NOISE REDUCTION</string>
+    <string name="nr_minimal">MINIMAL</string>
+    <string name="nr_fast">FAST</string>
+    <string name="nr_high_quality">HIGH QUALITY</string>
 </resources>

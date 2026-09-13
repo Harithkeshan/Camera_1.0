@@ -17,8 +17,6 @@ public class FaceOverlayView extends View {
     private Paint boxPaint;
     private Paint textPaint;
     private List<Face> faces;
-    private float scaleX = 1f;
-    private float scaleY = 1f;
     private boolean isFrontCamera = false;
     private int imageWidth = 1;
     private int imageHeight = 1;
@@ -54,8 +52,6 @@ public class FaceOverlayView extends View {
         this.imageWidth = imageWidth;
         this.imageHeight = imageHeight;
         this.isFrontCamera = isFrontCamera;
-        this.scaleX = (float) getWidth() / imageWidth;
-        this.scaleY = (float) getHeight() / imageHeight;
         postInvalidate();
     }
 
@@ -69,6 +65,21 @@ public class FaceOverlayView extends View {
         super.onDraw(canvas);
         if (faces == null || faces.isEmpty()) return;
 
+        int viewW = getWidth();
+        int viewH = getHeight();
+        if (viewW == 0 || viewH == 0) return;
+
+        // The camera sensor is landscape, but the phone is in portrait.
+        // ML Kit's InputImage.fromMediaImage() applies the rotation to the coordinates,
+        // so the bounding box X maps to the portrait X axis and Y maps to the portrait Y axis,
+        // BUT the imageProxy.getWidth()/getHeight() are the RAW sensor dimensions (landscape).
+        // After rotation: effective width = imageHeight, effective height = imageWidth.
+        float effectiveW = imageHeight;
+        float effectiveH = imageWidth;
+
+        float scaleX = viewW / effectiveW;
+        float scaleY = viewH / effectiveH;
+
         for (Face face : faces) {
             android.graphics.Rect bounds = face.getBoundingBox();
 
@@ -79,8 +90,8 @@ public class FaceOverlayView extends View {
 
             // Mirror for front camera
             if (isFrontCamera) {
-                float tempLeft = getWidth() - right;
-                float tempRight = getWidth() - left;
+                float tempLeft = viewW - right;
+                float tempRight = viewW - left;
                 left  = tempLeft;
                 right = tempRight;
             }
