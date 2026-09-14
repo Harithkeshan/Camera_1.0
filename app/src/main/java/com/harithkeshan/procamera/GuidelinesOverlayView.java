@@ -149,36 +149,43 @@ public class GuidelinesOverlayView extends View {
         super.onDraw(canvas);
         int w = getWidth();
         int h = getHeight();
+        if (w == 0 || h == 0) return;
 
-        // 1. Draw Cinema Frame Lines & Look-Around Area
+        // 1. Calculate Active Composition Frame Rectangle
+        RectF activeRect = new RectF();
         if (frameLineRatio != FrameLineRatio.NONE && frameLineRatio != FrameLineRatio.RATIO_4_3) {
-            drawCinemaFrameLines(canvas, w, h);
+            calculateFrameRect(w, h, activeRect);
+            drawCinemaFrameLines(canvas, w, h, activeRect);
+        } else {
+            activeRect.set(0, 0, w, h);
         }
 
-        // 2. Draw Grids inside the active frame
+        // 2. Draw Grids adapted strictly inside the active composition frame
         switch (currentGrid) {
             case RULE_OF_THIRDS:
-                drawRuleOfThirds(canvas, w, h);
+                drawRuleOfThirds(canvas, activeRect);
                 break;
             case DIAGONAL_PHI:
-                drawDiagonalPhi(canvas, w, h);
+                drawDiagonalPhi(canvas, activeRect);
                 break;
             case GOLDEN_TRIANGLE:
-                drawGoldenTriangle(canvas, w, h);
+                drawGoldenTriangle(canvas, activeRect);
                 break;
             case PHI_GRID:
-                drawPhiGrid(canvas, w, h);
+                drawPhiGrid(canvas, activeRect);
                 break;
             case FIBONACCI_SPIRAL:
-                drawFibonacciSpiral(canvas, w, h);
+                drawFibonacciSpiral(canvas, activeRect);
+                break;
+            default:
                 break;
         }
 
-        if (showStraighten) drawStraighten(canvas, w, h);
-        if (showCenterMark) drawCenterMark(canvas, w, h);
+        if (showStraighten) drawStraighten(canvas, activeRect);
+        if (showCenterMark) drawCenterMark(canvas, activeRect);
     }
 
-    private void drawCinemaFrameLines(Canvas canvas, int w, int h) {
+    private void calculateFrameRect(int w, int h, RectF outRect) {
         boolean isPortrait = h > w;
         float targetRatio = isPortrait ? (9f / 16f) : (16f / 9f);
         if (frameLineRatio == FrameLineRatio.RATIO_239_1) {
@@ -208,24 +215,30 @@ public class GuidelinesOverlayView extends View {
         float top = (h - boxH) / 2f;
         float right = left + boxW;
         float bottom = top + boxH;
-        frameRect.set(left, top, right, bottom);
+        outRect.set(left, top, right, bottom);
+        frameRect.set(outRect);
+    }
+
+    private void drawCinemaFrameLines(Canvas canvas, int w, int h, RectF rect) {
+        float left = rect.left;
+        float top = rect.top;
+        float right = rect.right;
+        float bottom = rect.bottom;
+        float boxW = rect.width();
+        float boxH = rect.height();
 
         // A. Draw Outer Look-Around Shade
         if (outerDimOpacity > 0.01f) {
-            // Top shade
             if (top > 0) canvas.drawRect(0, 0, w, top, outerDimPaint);
-            // Bottom shade
             if (bottom < h) canvas.drawRect(0, bottom, w, h, outerDimPaint);
-            // Left shade
             if (left > 0) canvas.drawRect(0, top, left, bottom, outerDimPaint);
-            // Right shade
             if (right < w) canvas.drawRect(right, top, w, bottom, outerDimPaint);
         }
 
-        // B. Draw Thin Frame Line Outline
-        canvas.drawRect(frameRect, frameLinePaint);
+        // B. Draw Frame Line Outline
+        canvas.drawRect(rect, frameLinePaint);
 
-        // C. Draw Bold Corner Brackets
+        // C. Draw Corner Brackets
         float bracketLen = Math.min(boxW, boxH) * 0.12f;
         // Top-Left
         canvas.drawLine(left, top, left + bracketLen, top, frameLineBracketPaint);
@@ -241,109 +254,169 @@ public class GuidelinesOverlayView extends View {
         canvas.drawLine(right, bottom, right, bottom - bracketLen, frameLineBracketPaint);
     }
 
-    private void drawRuleOfThirds(Canvas canvas, int w, int h) {
-        canvas.drawLine(w / 3f, 0, w / 3f, h, gridPaint);
-        canvas.drawLine(2 * w / 3f, 0, 2 * w / 3f, h, gridPaint);
-        canvas.drawLine(0, h / 3f, w, h / 3f, gridPaint);
-        canvas.drawLine(0, 2 * h / 3f, w, 2 * h / 3f, gridPaint);
+    private void drawRuleOfThirds(Canvas canvas, RectF r) {
+        float rw = r.width();
+        float rh = r.height();
+
+        float x1 = r.left + rw / 3f;
+        float x2 = r.left + 2f * rw / 3f;
+        float y1 = r.top + rh / 3f;
+        float y2 = r.top + 2f * rh / 3f;
+
+        // Vertical guide lines
+        canvas.drawLine(x1, r.top, x1, r.bottom, gridPaint);
+        canvas.drawLine(x2, r.top, x2, r.bottom, gridPaint);
+
+        // Horizontal guide lines
+        canvas.drawLine(r.left, y1, r.right, y1, gridPaint);
+        canvas.drawLine(r.left, y2, r.right, y2, gridPaint);
         
+        // 4 Intersection Power Dots
         Paint dotPaint = new Paint(gridPaint);
         dotPaint.setStyle(Paint.Style.FILL);
         dotPaint.setColor(Color.argb(220, 255, 255, 255));
-        float[] xs = {w / 3f, 2 * w / 3f};
-        float[] ys = {h / 3f, 2 * h / 3f};
-        for (float x : xs)
-            for (float y : ys)
+        float[] xs = {x1, x2};
+        float[] ys = {y1, y2};
+        for (float x : xs) {
+            for (float y : ys) {
                 canvas.drawCircle(x, y, 6f, dotPaint);
-    }
-
-    private void drawDiagonalPhi(Canvas canvas, int w, int h) {
-        float phi = 1.618f;
-        canvas.drawLine(0, 0, w, h, gridPaint);
-        canvas.drawLine(w, 0, 0, h, gridPaint);
-        float offset = w / phi;
-        canvas.drawLine(0, h, offset, 0, gridPaint);
-        canvas.drawLine(w, h, w - offset, 0, gridPaint);
-        canvas.drawLine(0, 0, offset, h, gridPaint);
-        canvas.drawLine(w, 0, w - offset, h, gridPaint);
-    }
-
-    private void drawGoldenTriangle(Canvas canvas, int w, int h) {
-        float wf = (float) w;
-        float hf = (float) h;
-        float d2 = wf * wf + hf * hf;
-
-        canvas.drawLine(0, hf, wf, 0, gridPaint);
-
-        float p1x = wf * hf * hf / d2;
-        float p1y = hf - (hf * hf * hf / d2);
-        canvas.drawLine(0, 0, p1x, p1y, gridPaint);
-
-        float p2x = wf - p1x;
-        float p2y = hf - p1y;
-        canvas.drawLine(wf, hf, p2x, p2y, gridPaint);
-    }
-
-    private void drawPhiGrid(Canvas canvas, int w, int h) {
-        float phi = 1.618f;
-        float x1 = w / (1 + phi);
-        float x2 = w - x1;
-        float y1 = h / (1 + phi);
-        float y2 = h - y1;
-
-        canvas.drawLine(x1, 0, x1, h, gridPaint);
-        canvas.drawLine(x2, 0, x2, h, gridPaint);
-        canvas.drawLine(0, y1, w, y1, gridPaint);
-        canvas.drawLine(0, y2, w, y2, gridPaint);
-    }
-
-    private void drawFibonacciSpiral(Canvas canvas, int w, int h) {
-        float curX = 0, curY = 0, curW = w, curH = h;
-        RectF arcRect = new RectF();
-        Paint spiralPaint = new Paint(yellowPaint);
-
-        for (int i = 0; i < 6; i++) {
-            float squareSize;
-            switch (i % 4) {
-                case 0:
-                    squareSize = curH;
-                    arcRect.set(curX, curY, curX + 2 * squareSize, curY + 2 * squareSize);
-                    canvas.drawArc(arcRect, 180, 90, false, spiralPaint);
-                    canvas.drawRect(curX, curY, curX + squareSize, curY + squareSize, gridPaint);
-                    curX += squareSize;
-                    curW -= squareSize;
-                    break;
-                case 1:
-                    squareSize = curW;
-                    arcRect.set(curX + curW - 2 * squareSize, curY, curX + curW, curY + 2 * squareSize);
-                    canvas.drawArc(arcRect, 270, 90, false, spiralPaint);
-                    canvas.drawRect(curX, curY, curX + curW, curY + squareSize, gridPaint);
-                    curY += squareSize;
-                    curH -= squareSize;
-                    break;
-                case 2:
-                    squareSize = curH;
-                    arcRect.set(curX + curW - 2 * squareSize, curY + curH - 2 * squareSize, curX + curW, curY + curH);
-                    canvas.drawArc(arcRect, 0, 90, false, spiralPaint);
-                    canvas.drawRect(curX + curW - squareSize, curY, curX + curW, curY + curH, gridPaint);
-                    curW -= squareSize;
-                    break;
-                case 3:
-                    squareSize = curW;
-                    arcRect.set(curX, curY + curH - 2 * squareSize, curX + 2 * squareSize, curY + curH);
-                    canvas.drawArc(arcRect, 90, 90, false, spiralPaint);
-                    canvas.drawRect(curX, curY + curH - squareSize, curX + squareSize, curY + curH, gridPaint);
-                    curH -= squareSize;
-                    break;
             }
-            if (curW < 1f || curH < 1f) break;
         }
     }
 
-    private void drawStraighten(Canvas canvas, int w, int h) {
-        float cx = w / 2f;
-        float cy = h / 2f;
-        float lineWidth = w * 0.35f;
+    private void drawDiagonalPhi(Canvas canvas, RectF r) {
+        float rw = r.width();
+        float rh = r.height();
+        float phi = 1.618f;
+
+        canvas.drawLine(r.left, r.top, r.right, r.bottom, gridPaint);
+        canvas.drawLine(r.right, r.top, r.left, r.bottom, gridPaint);
+        float offset = rw / phi;
+        canvas.drawLine(r.left, r.bottom, r.left + offset, r.top, gridPaint);
+        canvas.drawLine(r.right, r.bottom, r.right - offset, r.top, gridPaint);
+        canvas.drawLine(r.left, r.top, r.left + offset, r.bottom, gridPaint);
+        canvas.drawLine(r.right, r.top, r.right - offset, r.bottom, gridPaint);
+    }
+
+    private void drawGoldenTriangle(Canvas canvas, RectF r) {
+        float wf = r.width();
+        float hf = r.height();
+        float d2 = wf * wf + hf * hf;
+
+        canvas.drawLine(r.left, r.bottom, r.right, r.top, gridPaint);
+
+        float p1x = r.left + (wf * hf * hf / d2);
+        float p1y = r.top + (hf - (hf * hf * hf / d2));
+        canvas.drawLine(r.left, r.top, p1x, p1y, gridPaint);
+
+        float p2x = r.right - (wf * hf * hf / d2);
+        float p2y = r.bottom - (hf - (hf * hf * hf / d2));
+        canvas.drawLine(r.right, r.bottom, p2x, p2y, gridPaint);
+    }
+
+    private void drawPhiGrid(Canvas canvas, RectF r) {
+        float rw = r.width();
+        float rh = r.height();
+        float phi = 1.618f;
+
+        float x1 = r.left + rw / (1 + phi);
+        float x2 = r.right - rw / (1 + phi);
+        float y1 = r.top + rh / (1 + phi);
+        float y2 = r.bottom - rh / (1 + phi);
+
+        canvas.drawLine(x1, r.top, x1, r.bottom, gridPaint);
+        canvas.drawLine(x2, r.top, x2, r.bottom, gridPaint);
+        canvas.drawLine(r.left, y1, r.right, y1, gridPaint);
+        canvas.drawLine(r.left, y2, r.right, y2, gridPaint);
+    }
+
+    private void drawFibonacciSpiral(Canvas canvas, RectF r) {
+        float curX = r.left, curY = r.top, curW = r.width(), curH = r.height();
+        boolean isPortrait = curH > curW;
+        Path spiralPath = new Path();
+
+        if (isPortrait) {
+            // Portrait: start top-right, spiral clockwise inward.
+            // Verified pivot cycle (6-step): TL→BL→BR→BR'→BR→TR
+            // At every step: oval = (pX-S, pY-S, pX+S, pY+S), sweep = +90°
+            spiralPath.moveTo(curX + curW, curY);
+            for (int i = 0; i < 12 && curW >= 2f && curH >= 2f; i++) {
+                float pX, pY, S;
+                int startAngle;
+                switch (i % 6) {
+                    case 0: // pivot=TL, S=curW, cut top
+                        S = curW; pX = curX; pY = curY; startAngle = 0;
+                        canvas.drawLine(curX, curY + S, curX + curW, curY + S, gridPaint);
+                        curY += S; curH -= S; break;
+                    case 1: // pivot=BL, S=curH, cut left
+                        S = curH; pX = curX; pY = curY + curH; startAngle = 270;
+                        canvas.drawLine(curX + S, curY, curX + S, curY + curH, gridPaint);
+                        curX += S; curW -= S; break;
+                    case 2: // pivot=BR, S=curW, cut bottom
+                        S = curW; pX = curX + curW; pY = curY + curH; startAngle = 180;
+                        canvas.drawLine(curX, curY + curH - S, curX + curW, curY + curH - S, gridPaint);
+                        curH -= S; break;
+                    case 3: // pivot=BR-shifted, S=curW, cut bottom
+                        S = curW; pX = curX + curW; pY = curY + curH - S; startAngle = 90;
+                        canvas.drawLine(curX, curY + curH - S, curX + S, curY + curH - S, gridPaint);
+                        curH -= S; break;
+                    case 4: // pivot=BR, S=curW, cut bottom
+                        S = curW; pX = curX + curW; pY = curY + curH; startAngle = 180;
+                        canvas.drawLine(curX, curY + curH - S, curX + curW, curY + curH - S, gridPaint);
+                        curH -= S; break;
+                    default: // pivot=TR, S=curH, cut right
+                        S = curH; pX = curX + curW; pY = curY; startAngle = 90;
+                        canvas.drawLine(curX + curW - S, curY, curX + curW - S, curY + curH, gridPaint);
+                        curW -= S; break;
+                }
+                spiralPath.arcTo(new RectF(pX - S, pY - S, pX + S, pY + S), startAngle, 90, false);
+            }
+        } else {
+            // Landscape: start top-left, spiral clockwise inward.
+            // Verified pivot cycle (6-step): BL→BR→TR→TR'→TR→TL
+            spiralPath.moveTo(curX, curY);
+            for (int i = 0; i < 12 && curW >= 2f && curH >= 2f; i++) {
+                float pX, pY, S;
+                int startAngle;
+                switch (i % 6) {
+                    case 0: // pivot=BL, S=curH, cut left
+                        S = curH; pX = curX; pY = curY + curH; startAngle = 270;
+                        canvas.drawLine(curX + S, curY, curX + S, curY + curH, gridPaint);
+                        curX += S; curW -= S; break;
+                    case 1: // pivot=BR, S=curW, cut bottom
+                        S = curW; pX = curX + curW; pY = curY + curH; startAngle = 180;
+                        canvas.drawLine(curX, curY + curH - S, curX + curW, curY + curH - S, gridPaint);
+                        curH -= S; break;
+                    case 2: // pivot=TR, S=curH, cut right
+                        S = curH; pX = curX + curW; pY = curY; startAngle = 90;
+                        canvas.drawLine(curX + curW - S, curY, curX + curW - S, curY + curH, gridPaint);
+                        curW -= S; break;
+                    case 3: // pivot=TR-shifted, S=curH, cut right
+                        S = curH; pX = curX + curW - S; pY = curY; startAngle = 0;
+                        canvas.drawLine(curX + curW - S, curY, curX + curW - S, curY + S, gridPaint);
+                        curW -= S; break;
+                    case 4: // pivot=TR, S=curH, cut right
+                        S = curH; pX = curX + curW; pY = curY; startAngle = 90;
+                        canvas.drawLine(curX + curW - S, curY, curX + curW - S, curY + curH, gridPaint);
+                        curW -= S; break;
+                    default: // pivot=TL, S=curW, cut top
+                        S = curW; pX = curX; pY = curY; startAngle = 0;
+                        canvas.drawLine(curX, curY + S, curX + curW, curY + S, gridPaint);
+                        curY += S; curH -= S; break;
+                }
+                spiralPath.arcTo(new RectF(pX - S, pY - S, pX + S, pY + S), startAngle, 90, false);
+            }
+        }
+
+        canvas.drawRect(r, gridPaint);
+        canvas.drawPath(spiralPath, yellowPaint);
+    }
+
+
+    private void drawStraighten(Canvas canvas, RectF r) {
+        float cx = r.centerX();
+        float cy = r.centerY();
+        float lineWidth = r.width() * 0.35f;
 
         boolean isLevel = Math.abs(tiltAngle) < 1.0f;
         Paint paint = isLevel ? yellowPaint : gridPaint;
@@ -359,9 +432,9 @@ public class GuidelinesOverlayView extends View {
         canvas.restore();
     }
 
-    private void drawCenterMark(Canvas canvas, int w, int h) {
-        float cx = w / 2f;
-        float cy = h / 2f;
+    private void drawCenterMark(Canvas canvas, RectF r) {
+        float cx = r.centerX();
+        float cy = r.centerY();
         float size = 30f;
         canvas.drawLine(cx - size, cy, cx + size, cy, centerPaint);
         canvas.drawLine(cx, cy - size, cx, cy + size, centerPaint);

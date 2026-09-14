@@ -226,14 +226,30 @@ public class QMenuController {
     public void show() {
         qmenuRootView.setVisibility(View.VISIBLE);
         qmenuRootView.setAlpha(0f);
+        qmenuRootView.setScaleX(0.92f);
+        qmenuRootView.setScaleY(0.92f);
         qmenuRootView.setTranslationY(60f);
-        qmenuRootView.animate().alpha(1f).translationY(0f).setDuration(200).start();
+        qmenuRootView.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(240)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+                .start();
     }
 
     public void hide() {
-        qmenuRootView.animate().alpha(0f).translationY(60f).setDuration(160).withEndAction(() -> {
-            qmenuRootView.setVisibility(View.GONE);
-        }).start();
+        qmenuRootView.animate()
+                .alpha(0f)
+                .scaleX(0.94f)
+                .scaleY(0.94f)
+                .translationY(50f)
+                .setDuration(180)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.5f))
+                .withEndAction(() -> {
+                    qmenuRootView.setVisibility(View.GONE);
+                }).start();
     }
 
     // Method 3 In-Place Tactile Micro-Wheel Popup

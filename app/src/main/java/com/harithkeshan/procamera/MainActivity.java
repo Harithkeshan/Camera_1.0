@@ -220,9 +220,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         sensorController = new SensorController(this, guidelinesOverlay);
 
-        // Set Default 16:9 Frame Line on Preview
+        // Set Default Frame Line on Preview
         if (guidelinesOverlay != null) {
-            guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
+            guidelinesOverlay.setFrameLineRatio(currentAppMode == QMenuController.Mode.PHOTO
+                    ? GuidelinesOverlayView.FrameLineRatio.RATIO_4_3
+                    : GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
             guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
         }
     }
@@ -295,13 +297,37 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         tvModeSlowMo.setTextColor(Color.parseColor("#80FFFFFF"));
         tvModeLapse.setTextColor(Color.parseColor("#80FFFFFF"));
 
-        selectedTab.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        // Highlight selected tab in signature amber/orange color
+        if (selectedTab != null) {
+            selectedTab.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        }
+        boolean isEnteringPro = (mode == QMenuController.Mode.PRO);
+        boolean wasPro = (proControlsRibbon.getVisibility() == View.VISIBLE);
 
-        // Pro Controls Ribbon visibility
-        if (mode == QMenuController.Mode.PRO || mode == QMenuController.Mode.CINEMA) {
-            proControlsRibbon.setVisibility(View.VISIBLE);
-        } else {
-            proControlsRibbon.setVisibility(View.GONE);
+        if (isEnteringPro != wasPro) {
+            if (zoomButtons != null && zoomButtons.getParent() instanceof android.view.ViewGroup) {
+                android.transition.TransitionSet transition = new android.transition.TransitionSet();
+                transition.addTransition(new android.transition.ChangeBounds().setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)));
+                transition.addTransition(new android.transition.Fade().setDuration(200));
+                android.transition.TransitionManager.beginDelayedTransition((android.view.ViewGroup) zoomButtons.getParent(), transition);
+            }
+
+            if (isEnteringPro) {
+                proControlsRibbon.setVisibility(View.VISIBLE);
+            } else {
+                proControlsRibbon.setVisibility(View.GONE);
+            }
+        }
+
+        // Update default frame line ratio for mode
+        if (guidelinesOverlay != null) {
+            if (mode == QMenuController.Mode.PHOTO) {
+                guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_4_3);
+            } else if (mode == QMenuController.Mode.CINEMA) {
+                guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_239_1);
+            } else {
+                guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
+            }
         }
 
         // Update Shutter button icon
@@ -330,10 +356,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             case "ratio":
                 if (guidelinesOverlay != null) {
                     if (newValue.contains("16:9")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
-                    else if (newValue.contains("2.39:1")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_239_1);
-                    else if (newValue.contains("9:16")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_9_16);
-                    else if (newValue.contains("1:1")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_1_1);
-                    else if (newValue.contains("4:3")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_4_3);
+                    else if (newValue.contains("2.39:1") || newValue.contains("Anamorphic")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_239_1);
+                    else if (newValue.contains("9:16") || newValue.contains("Reel")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_9_16);
+                    else if (newValue.contains("1:1") || newValue.contains("Square")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_1_1);
+                    else if (newValue.contains("4:3") || newValue.contains("Full") || newValue.contains("3:4")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_4_3);
                     else guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.NONE);
                 }
                 break;
