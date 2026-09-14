@@ -44,7 +44,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private CinematicLutOverlayView lutOverlay;
 
     // Top Status / Telemetry Views
-    private TextView tvStatus, chipResFps, tvTimer, tvBatteryStorage;
+    private TextView chipResFps, tvTimer, tvBatteryStorage;
     private ImageButton btnSettings;
 
     // Bottom Action Controls
@@ -151,10 +151,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             lutOverlay.setTargetPreviewView(previewView);
         }
 
-        tvStatus = findViewById(R.id.tvStatus);
         chipResFps = findViewById(R.id.chipResFps);
+        if (chipResFps != null) {
+            chipResFps.setOnClickListener(v -> {
+                if (qMenuController != null) {
+                    qMenuController.toggle();
+                }
+            });
+        }
         tvTimer = findViewById(R.id.tvTimer);
         tvBatteryStorage = findViewById(R.id.tvBatteryStorage);
+        updateStorageDisplay();
         btnSettings = findViewById(R.id.btnSettings);
 
         btnRecord = findViewById(R.id.btnRecord);
@@ -330,14 +337,21 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         }
 
-        // Update Shutter button icon
+        // Update Shutter button icon and Top Quick Chip per mode
         if (mode == QMenuController.Mode.PHOTO) {
             btnRecord.setImageResource(R.drawable.ic_shutter_photo);
-            tvStatus.setText("[1x] AF-S PHOTO");
             chipResFps.setText("4:3 RAW");
+        } else if (mode == QMenuController.Mode.CINEMA) {
+            btnRecord.setImageResource(R.drawable.ic_rec_idle);
+            chipResFps.setText("4K 24");
+        } else if (mode == QMenuController.Mode.SLO_MO) {
+            btnRecord.setImageResource(R.drawable.ic_rec_idle);
+            chipResFps.setText("FHD 120");
+        } else if (mode == QMenuController.Mode.TIMELAPSE) {
+            btnRecord.setImageResource(R.drawable.ic_rec_idle);
+            chipResFps.setText("4K 1s");
         } else {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            tvStatus.setText("[1x] AF-C " + mode.label);
             chipResFps.setText(currentResolution + " " + currentFps);
         }
 
@@ -454,6 +468,15 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private void toggleCamera() {
         isFrontCamera = !isFrontCamera;
         if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
+        if (cinematicBokehProcessor != null) cinematicBokehProcessor.setFrontCamera(isFrontCamera);
+
+        if (isFrontCamera) {
+            if (btnZoom05 != null) btnZoom05.setVisibility(View.GONE);
+            if (btnZoom1 != null) setZoom(1.0f, btnZoom1);
+        } else {
+            if (btnZoom05 != null) btnZoom05.setVisibility(View.VISIBLE);
+        }
+
         startCameraSource();
     }
 
@@ -472,6 +495,32 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
 
             @Override
+            public void onCapabilitiesUpdated(DeviceCapabilityManager capabilities) {
+                runOnUiThread(() -> {
+                    if (qMenuController != null) {
+                        qMenuController.setCapabilityManager(capabilities);
+                    }
+
+                    // Adapt Zoom Pills dynamically
+                    if (btnZoom05 != null) {
+                        btnZoom05.setVisibility(capabilities.hasUltraWide() ? View.VISIBLE : View.GONE);
+                    }
+                    if (btnZoom2 != null) {
+                        btnZoom2.setVisibility(capabilities.hasTelephoto() || capabilities.getMaxZoomRatio() >= 2.0f ? View.VISIBLE : View.GONE);
+                    }
+                    if (btnZoom3 != null) {
+                        btnZoom3.setVisibility(capabilities.getMaxZoomRatio() >= 3.0f ? View.VISIBLE : View.GONE);
+                    }
+
+                    // Fallback resolution if 4K is selected on non-4K sensor
+                    if (currentResolution.contains("4K") && !capabilities.is4kSupported()) {
+                        currentResolution = "1080p FHD";
+                        chipResFps.setText(currentResolution + " " + currentFps);
+                    }
+                });
+            }
+
+            @Override
             public void onCameraError(Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Camera Error: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
@@ -486,6 +535,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         runOnUiThread(() -> {
             btnRecord.setImageResource(R.drawable.ic_rec_stop);
             btnGallery.setImageResource(R.drawable.ic_rec_pause);
+            if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
             tvTimer.setVisibility(View.VISIBLE);
             startTimer();
         });
@@ -497,8 +547,24 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             updateGalleryThumbnail();
             tvTimer.setVisibility(View.GONE);
+            if (tvBatteryStorage != null) {
+                updateStorageDisplay();
+                tvBatteryStorage.setVisibility(View.VISIBLE);
+            }
             stopTimer();
         });
+    }
+
+    private void updateStorageDisplay() {
+        if (tvBatteryStorage == null) return;
+        try {
+            android.os.StatFs stat = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
+            long availableBytes = stat.getAvailableBlocksLong() * stat.getBlockSizeLong();
+            long availableGb = availableBytes / (1024L * 1024L * 1024L);
+            tvBatteryStorage.setText(availableGb + " GB FREE");
+        } catch (Exception e) {
+            tvBatteryStorage.setText("STORAGE OK");
+        }
     }
 
     @Override

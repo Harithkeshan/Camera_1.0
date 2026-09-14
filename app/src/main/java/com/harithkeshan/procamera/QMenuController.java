@@ -182,6 +182,75 @@ public class QMenuController {
         updateMode(Mode.VIDEO);
     }
 
+    private DeviceCapabilityManager capabilityManager;
+
+    public void setCapabilityManager(DeviceCapabilityManager capabilityManager) {
+        this.capabilityManager = capabilityManager;
+        updateMode(this.currentMode);
+    }
+
+    private TileConfig adaptTileForCapabilities(TileConfig original) {
+        if (capabilityManager == null) return original;
+
+        switch (original.id) {
+            case "res": {
+                List<String> validRes = new ArrayList<>();
+                if (capabilityManager.is4kSupported()) validRes.add("4K UHD");
+                if (capabilityManager.is1080pSupported()) validRes.add("1080p FHD");
+                if (capabilityManager.is720pSupported()) validRes.add("720p HD");
+                if (validRes.isEmpty()) validRes.add("1080p FHD");
+
+                String currentVal = validRes.contains(original.currentValue) ? original.currentValue : validRes.get(0);
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, validRes);
+            }
+            case "fps": {
+                List<String> validFps = new ArrayList<>();
+                if (capabilityManager.is60FpsSupported()) validFps.add("60 FPS");
+                validFps.add("30 FPS");
+                validFps.add("24 FPS Cinema");
+
+                String currentVal = validFps.contains(original.currentValue) ? original.currentValue : validFps.get(0);
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, validFps);
+            }
+            case "res_fps": {
+                List<String> validCombinations = new ArrayList<>();
+                if (capabilityManager.is4kSupported()) {
+                    if (capabilityManager.is60FpsSupported()) validCombinations.add("4K 60fps");
+                    validCombinations.add("4K 30fps");
+                    validCombinations.add("4K 24fps");
+                }
+                if (capabilityManager.is60FpsSupported()) validCombinations.add("1080p 60fps");
+                validCombinations.add("1080p 30fps");
+                validCombinations.add("1080p 24fps");
+                if (validCombinations.isEmpty()) validCombinations.add("1080p 30fps");
+
+                String currentVal = validCombinations.contains(original.currentValue) ? original.currentValue : validCombinations.get(0);
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, validCombinations);
+            }
+            case "flash":
+            case "torch": {
+                if (!capabilityManager.hasFlashUnit()) {
+                    return new TileConfig(original.id, original.label, original.iconRes, "OFF (No Flash)", List.of("OFF (No Flash Unit)"));
+                }
+                return original;
+            }
+            case "ois": {
+                if (!capabilityManager.supportsVideoStabilization()) {
+                    return new TileConfig(original.id, original.label, original.iconRes, "OFF (No EIS)", List.of("OFF (No Hardware EIS)"));
+                }
+                return original;
+            }
+            case "peaking": {
+                if (!capabilityManager.supportsManualFocus()) {
+                    return new TileConfig(original.id, original.label, original.iconRes, "Fixed Focus", List.of("Fixed Focus (No AF/MF)"));
+                }
+                return original;
+            }
+            default:
+                return original;
+        }
+    }
+
     public void updateMode(Mode newMode) {
         this.currentMode = newMode;
         tvQMenuModeSub.setText(" • " + newMode.label);
@@ -189,13 +258,14 @@ public class QMenuController {
         List<TileConfig> allTiles = modeConfigurations.get(newMode);
         if (allTiles == null) return;
 
-        // Split tiles into Page 1 (first 6) and Page 2 (remaining)
+        // Split tiles into Page 1 (first 6) and Page 2 (remaining) with hardware capability adaptation
         List<TileConfig> page1Tiles = new ArrayList<>();
         List<TileConfig> page2Tiles = new ArrayList<>();
 
         for (int i = 0; i < allTiles.size(); i++) {
-            if (i < 6) page1Tiles.add(allTiles.get(i));
-            else page2Tiles.add(allTiles.get(i));
+            TileConfig adapted = adaptTileForCapabilities(allTiles.get(i));
+            if (i < 6) page1Tiles.add(adapted);
+            else page2Tiles.add(adapted);
         }
 
         List<List<TileConfig>> pages = new ArrayList<>();

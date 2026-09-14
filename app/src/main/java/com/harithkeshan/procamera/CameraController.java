@@ -30,6 +30,7 @@ import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.MeteringPointFactory;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.video.FallbackStrategy;
 import androidx.camera.video.Quality;
 import androidx.camera.video.QualitySelector;
 import androidx.camera.video.Recorder;
@@ -86,6 +87,7 @@ public class CameraController {
         void onCameraReady(CameraControl cameraControl, CameraInfo cameraInfo, VideoCapture<Recorder> videoCapture, ImageCapture imageCapture);
         void onCameraError(Exception e);
         default void onLensesDiscovered(List<LensInfo> lenses, boolean hasUltraWide, boolean hasTelephoto) {}
+        default void onCapabilitiesUpdated(DeviceCapabilityManager capabilities) {}
     }
 
     private final Context context;
@@ -95,6 +97,7 @@ public class CameraController {
     private final TimeLapseManager timeLapseManager;
     private final ExecutorService cameraExecutor;
     private final Callbacks callbacks;
+    private final DeviceCapabilityManager capabilityManager = new DeviceCapabilityManager();
     private CinematicBokehProcessor bokehProcessor;
 
     private CameraControl cameraControl;
@@ -384,25 +387,34 @@ public class CameraController {
 
                 // ── Video Capture Setup ──
                 int fps = getFPS(currentMode);
+                Quality baseQuality = isFrontCamera ? Quality.FHD : getQuality(currentMode);
+                QualitySelector qualitySelector = QualitySelector.from(baseQuality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD));
+
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(getQuality(currentMode)))
+                        .setQualitySelector(qualitySelector)
                         .setTargetVideoEncodingBitRate(TARGET_VIDEO_BITRATE);
 
                 VideoCapture.Builder<Recorder> videoCaptureBuilder =
                         new VideoCapture.Builder<>(recorderBuilder.build());
 
-                if (currentStabMode != StabilizationMode.OFF) {
-                    videoCaptureBuilder.setVideoStabilizationEnabled(true);
+                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                    try {
+                        videoCaptureBuilder.setVideoStabilizationEnabled(true);
+                    } catch (Exception ignored) {}
                 }
 
                 Camera2Interop.Extender<VideoCapture<Recorder>> videoExtender =
                         new Camera2Interop.Extender<>(videoCaptureBuilder);
                 applyCamera2Options(videoExtender);
 
-                Range<Integer> fpsRange = fps > 60
-                        ? new Range<>(30, fps)
-                        : new Range<>(fps, fps);
-                videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
+                if (!isFrontCamera) {
+                    try {
+                        Range<Integer> fpsRange = fps > 60
+                                ? new Range<>(30, fps)
+                                : new Range<>(fps, fps);
+                        videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
+                    } catch (Exception ignored) {}
+                }
 
                 VideoCapture<Recorder> videoCapture = videoCaptureBuilder.build();
 
@@ -493,17 +505,31 @@ public class CameraController {
                 }
 
                 faceDetectionAnalyzer.setCameraControl(cameraControl);
-                cameraControl.enableTorch(flashOn);
+                
+                // Safely handle flash/torch
+                if (!isFrontCamera && cameraInfo != null && cameraInfo.hasFlashUnit()) {
+                    try {
+                        cameraControl.enableTorch(flashOn);
+                    } catch (Exception ignored) {}
+                }
 
-                // Apply zoom ratio for the current lens
+                // Apply zoom ratio for the current lens safely clamped to supported bounds
+                if (isFrontCamera) {
+                    currentZoom = Math.max(1.0f, currentZoom);
+                }
                 float internalZoom = (logicalUltraWideSupported || isFrontCamera) ? currentZoom : mapUserZoomToInternalZoom(currentZoom);
+                if (cameraInfo != null && cameraInfo.getZoomState().getValue() != null) {
+                    float minZ = cameraInfo.getZoomState().getValue().getMinZoomRatio();
+                    float maxZ = cameraInfo.getZoomState().getValue().getMaxZoomRatio();
+                    internalZoom = Math.max(minZ, Math.min(internalZoom, maxZ));
+                }
                 try {
                     cameraControl.setZoomRatio(internalZoom);
                 } catch (Exception ignored) {}
 
-                updateCameraDynamicOptions(wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
-
+                capabilityManager.updateCapabilities(this.cameraInfo, isFrontCamera, hasUltraWide(), hasLens(LensType.TELEPHOTO));
                 if (callbacks != null) {
+                    callbacks.onCapabilitiesUpdated(capabilityManager);
                     callbacks.onCameraReady(cameraControl, cameraInfo, videoCapture, this.imageCapture);
                 }
 
@@ -513,6 +539,10 @@ public class CameraController {
                 }
             }
         }, ContextCompat.getMainExecutor(context));
+    }
+
+    public DeviceCapabilityManager getCapabilityManager() {
+        return capabilityManager;
     }
 
     private NoiseReductionMode noiseReductionMode = NoiseReductionMode.FAST;

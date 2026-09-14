@@ -1,17 +1,28 @@
 package com.harithkeshan.procamera;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.view.Gravity;
+import android.transition.TransitionManager;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-import androidx.core.content.ContextCompat;
+
+import androidx.annotation.NonNull;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class UiPanelController {
 
@@ -22,6 +33,10 @@ public class UiPanelController {
         void onLookAroundDimChanged(float dim, String name);
     }
 
+    private interface OnChipSelectedCallback {
+        void onSelected(int index, String option);
+    }
+
     private final Context context;
     private final View dimOverlay;
     private final ImageButton btnSettings;
@@ -29,10 +44,12 @@ public class UiPanelController {
 
     private String currentCodec = "H.264 (AVC)";
     private String currentBitrate = "High (50 Mbps)";
-    private String currentFrameColorName = "🟢 Neon Green";
+    private String currentFrameColorName = "Neon Green";
     private int currentFrameColor = Color.parseColor("#00FF66");
     private String currentDimName = "25% Cinema Shade";
     private float currentDim = 0.25f;
+    private String currentVolumeAction = "Shutter / Record";
+    private String currentHaptics = "Crisp Ticks (ON)";
 
     public UiPanelController(Context context, View dimOverlay, ImageButton btnSettings, OnDeepSettingsListener deepSettingsListener) {
         this.context = context;
@@ -46,89 +63,315 @@ public class UiPanelController {
     }
 
     public void showDeepSettingsDialog() {
-        Dialog dialog = new Dialog(context);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context, R.style.TransparentBottomSheetDialog);
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_deep_settings, null);
-        dialog.setContentView(dialogView);
+        bottomSheetDialog.setContentView(dialogView);
 
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            dialog.getWindow().setGravity(Gravity.BOTTOM);
+        DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
+        int screenHeight = displayMetrics.heightPixels;
+
+        View bottomSheetInternal = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (bottomSheetInternal != null) {
+            bottomSheetInternal.setBackground(new ColorDrawable(Color.TRANSPARENT));
+            ViewGroup.LayoutParams layoutParams = bottomSheetInternal.getLayoutParams();
+            layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            bottomSheetInternal.setLayoutParams(layoutParams);
+
+            BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheetInternal);
+            
+            // 2-Stage Sheet: Stage 1 = 60% Screen Height, Stage 2 = Full Screen (95%)
+            int initialPeekHeight = (int) (screenHeight * 0.60f);
+            behavior.setPeekHeight(initialPeekHeight, true);
+            behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+            behavior.setFitToContents(false);
+            behavior.setExpandedOffset((int) (screenHeight * 0.05f)); // 5% top margin for edge-to-edge feel
+            behavior.setHideable(true);
+            behavior.setSkipCollapsed(false);
+
+            // Drag handle touch helper for intuitive Up/Down gesture swipes
+            View dragHandleContainer = dialogView.findViewById(R.id.dragHandleContainer);
+            if (dragHandleContainer != null) {
+                dragHandleContainer.setOnTouchListener(new View.OnTouchListener() {
+                    private float startY;
+                    @Override
+                    public boolean onTouch(View v, MotionEvent event) {
+                        switch (event.getAction()) {
+                            case MotionEvent.ACTION_DOWN:
+                                startY = event.getRawY();
+                                return true;
+                            case MotionEvent.ACTION_UP:
+                                float deltaY = event.getRawY() - startY;
+                                if (deltaY < -60) {
+                                    // Swiped Up -> Expand to Full Screen
+                                    behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+                                    return true;
+                                } else if (deltaY > 60) {
+                                    // Swiped Down
+                                    if (behavior.getState() == BottomSheetBehavior.STATE_EXPANDED) {
+                                        behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+                                    } else {
+                                        bottomSheetDialog.dismiss();
+                                    }
+                                    return true;
+                                }
+                                return true;
+                        }
+                        return false;
+                    }
+                });
+            }
         }
 
-        ImageButton btnClose = dialogView.findViewById(R.id.btnCloseSettings);
-        btnClose.setOnClickListener(v -> dialog.dismiss());
+        ViewGroup settingsContainer = dialogView.findViewById(R.id.settingsContainer);
+        List<HorizontalScrollView> allTrays = new ArrayList<>();
 
-        // Video Codec Row
-        TextView tvCodec = dialogView.findViewById(R.id.tvVideoCodecVal);
-        tvCodec.setText(currentCodec);
-        dialogView.findViewById(R.id.rowVideoCodec).setOnClickListener(v -> {
-            if (currentCodec.contains("H.264")) {
-                currentCodec = "HEVC (H.265)";
-            } else {
-                currentCodec = "H.264 (AVC)";
+        // 1. Video Encoding Codec Row
+        String[] codecOptions = new String[]{"H.264 (AVC)", "HEVC (H.265)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowVideoCodec),
+                dialogView.findViewById(R.id.tvVideoCodecVal),
+                dialogView.findViewById(R.id.scrollVideoCodec),
+                dialogView.findViewById(R.id.chipGroupVideoCodec),
+                codecOptions,
+                null,
+                findOptionIndex(codecOptions, currentCodec),
+                (index, option) -> {
+                    currentCodec = option;
+                    if (deepSettingsListener != null) deepSettingsListener.onCodecChanged(currentCodec);
+                }
+        );
+
+        // 2. Video Bitrate Row
+        String[] bitrateOptions = new String[]{"Standard (25 Mbps)", "High (50 Mbps)", "Cinema Pro (100 Mbps)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowVideoBitrate),
+                dialogView.findViewById(R.id.tvVideoBitrateVal),
+                dialogView.findViewById(R.id.scrollVideoBitrate),
+                dialogView.findViewById(R.id.chipGroupVideoBitrate),
+                bitrateOptions,
+                null,
+                findOptionIndex(bitrateOptions, currentBitrate),
+                (index, option) -> {
+                    currentBitrate = option;
+                    if (deepSettingsListener != null) deepSettingsListener.onBitrateChanged(currentBitrate);
+                }
+        );
+
+        // 3. Frame Line Color Row
+        String[] colorNames = new String[]{"Neon Green", "Laser Amber", "Cyan", "White"};
+        int[] colorValues = new int[]{
+                Color.parseColor("#00FF66"),
+                Color.parseColor("#FF9800"),
+                Color.parseColor("#00E5FF"),
+                Color.parseColor("#FFFFFF")
+        };
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowFrameLineColor),
+                dialogView.findViewById(R.id.tvFrameLineColorVal),
+                dialogView.findViewById(R.id.scrollFrameLineColor),
+                dialogView.findViewById(R.id.chipGroupFrameLineColor),
+                colorNames,
+                colorValues,
+                findOptionIndex(colorNames, currentFrameColorName),
+                (index, option) -> {
+                    currentFrameColorName = option;
+                    currentFrameColor = colorValues[index];
+                    if (deepSettingsListener != null) {
+                        deepSettingsListener.onFrameLineColorChanged(currentFrameColor, currentFrameColorName);
+                    }
+                }
+        );
+
+        // 4. Look-Around Shading Row
+        String[] dimNames = new String[]{"0% Fully Clear", "25% Cinema Shade", "50% Dark Letterbox"};
+        float[] dimValues = new float[]{0.0f, 0.25f, 0.50f};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowLookAroundDim),
+                dialogView.findViewById(R.id.tvLookAroundDimVal),
+                dialogView.findViewById(R.id.scrollLookAroundDim),
+                dialogView.findViewById(R.id.chipGroupLookAroundDim),
+                dimNames,
+                null,
+                findOptionIndex(dimNames, currentDimName),
+                (index, option) -> {
+                    currentDimName = option;
+                    currentDim = dimValues[index];
+                    if (deepSettingsListener != null) {
+                        deepSettingsListener.onLookAroundDimChanged(currentDim, currentDimName);
+                    }
+                }
+        );
+
+        // 5. Volume Key Action Row
+        String[] volumeOptions = new String[]{"Shutter / Record", "Zoom 1x-5x", "Exposure EV", "Disabled"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowVolumeKey),
+                dialogView.findViewById(R.id.tvVolumeKeyVal),
+                dialogView.findViewById(R.id.scrollVolumeKey),
+                dialogView.findViewById(R.id.chipGroupVolumeKey),
+                volumeOptions,
+                null,
+                findOptionIndex(volumeOptions, currentVolumeAction),
+                (index, option) -> {
+                    currentVolumeAction = option;
+                }
+        );
+
+        // 6. Tactile Haptics Row
+        String[] hapticsOptions = new String[]{"Crisp Ticks (ON)", "Subtle (Soft)", "Disabled (OFF)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowHaptics),
+                dialogView.findViewById(R.id.tvHapticsVal),
+                dialogView.findViewById(R.id.scrollHaptics),
+                dialogView.findViewById(R.id.chipGroupHaptics),
+                hapticsOptions,
+                null,
+                findOptionIndex(hapticsOptions, currentHaptics),
+                (index, option) -> {
+                    currentHaptics = option;
+                }
+        );
+
+        bottomSheetDialog.show();
+    }
+
+    private void setupExpandableRow(
+            ViewGroup rootContainer,
+            List<HorizontalScrollView> allTrays,
+            View rowHeader,
+            TextView tvValue,
+            HorizontalScrollView scrollTray,
+            LinearLayout chipGroup,
+            String[] options,
+            int[] customColors,
+            int initialSelectedIdx,
+            OnChipSelectedCallback callback
+    ) {
+        if (rowHeader == null || tvValue == null || scrollTray == null || chipGroup == null || options == null) {
+            return;
+        }
+
+        allTrays.add(scrollTray);
+
+        final int[] selectedIndexHolder = new int[]{Math.max(0, initialSelectedIdx)};
+        int activeIdx = selectedIndexHolder[0];
+
+        tvValue.setText(options[activeIdx]);
+        if (customColors != null && activeIdx < customColors.length) {
+            tvValue.setTextColor(customColors[activeIdx]);
+        }
+
+        chipGroup.removeAllViews();
+        List<TextView> chipViews = new ArrayList<>();
+
+        int dp8 = dpToPx(8);
+        int dp14 = dpToPx(14);
+        int dp6 = dpToPx(6);
+
+        for (int i = 0; i < options.length; i++) {
+            final int index = i;
+            TextView chip = new TextView(context);
+            chip.setText(options[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            chip.setPadding(dp14, dp6, dp14, dp6);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            if (i < options.length - 1) {
+                lp.setMarginEnd(dp8);
             }
-            tvCodec.setText(currentCodec);
-            if (deepSettingsListener != null) deepSettingsListener.onCodecChanged(currentCodec);
-        });
+            chip.setLayoutParams(lp);
 
-        // Bitrate Quality Row
-        TextView tvBitrate = dialogView.findViewById(R.id.tvVideoBitrateVal);
-        tvBitrate.setText(currentBitrate);
-        dialogView.findViewById(R.id.rowVideoBitrate).setOnClickListener(v -> {
-            if (currentBitrate.contains("High")) {
-                currentBitrate = "Cinema Pro (100 Mbps)";
-            } else if (currentBitrate.contains("Cinema")) {
-                currentBitrate = "Standard (25 Mbps)";
-            } else {
-                currentBitrate = "High (50 Mbps)";
+            updateChipVisual(chip, index == activeIdx, customColors != null ? customColors[index] : -1);
+
+            chip.setOnClickListener(v -> {
+                selectedIndexHolder[0] = index;
+                tvValue.setText(options[index]);
+                if (customColors != null && index < customColors.length) {
+                    tvValue.setTextColor(customColors[index]);
+                }
+
+                // Update all chips visual state
+                for (int j = 0; j < chipViews.size(); j++) {
+                    updateChipVisual(chipViews.get(j), j == index, customColors != null ? customColors[j] : -1);
+                }
+
+                callback.onSelected(index, options[index]);
+
+                // Auto-collapse after brief feedback
+                scrollTray.postDelayed(() -> {
+                    if (scrollTray.getVisibility() == View.VISIBLE && rootContainer != null) {
+                        TransitionManager.beginDelayedTransition(rootContainer);
+                        scrollTray.setVisibility(View.GONE);
+                    }
+                }, 350);
+            });
+
+            chipViews.add(chip);
+            chipGroup.addView(chip);
+        }
+
+        rowHeader.setOnClickListener(v -> {
+            boolean isCurrentlyOpen = scrollTray.getVisibility() == View.VISIBLE;
+
+            if (rootContainer != null) {
+                TransitionManager.beginDelayedTransition(rootContainer);
             }
-            tvBitrate.setText(currentBitrate);
-            if (deepSettingsListener != null) deepSettingsListener.onBitrateChanged(currentBitrate);
-        });
 
-        // Frame Line Color Row
-        TextView tvColor = dialogView.findViewById(R.id.tvFrameLineColorVal);
-        tvColor.setText(currentFrameColorName);
-        tvColor.setTextColor(currentFrameColor);
-        dialogView.findViewById(R.id.rowFrameLineColor).setOnClickListener(v -> {
-            if (currentFrameColorName.contains("Green")) {
-                currentFrameColorName = "🟠 Laser Amber";
-                currentFrameColor = Color.parseColor("#FF9800");
-            } else if (currentFrameColorName.contains("Amber")) {
-                currentFrameColorName = "🔵 Cyan";
-                currentFrameColor = Color.parseColor("#00E5FF");
-            } else if (currentFrameColorName.contains("Cyan")) {
-                currentFrameColorName = "⚪ White";
-                currentFrameColor = Color.parseColor("#FFFFFF");
+            if (isCurrentlyOpen) {
+                scrollTray.setVisibility(View.GONE);
             } else {
-                currentFrameColorName = "🟢 Neon Green";
-                currentFrameColor = Color.parseColor("#00FF66");
+                // Accordion: Collapse all other trays
+                for (HorizontalScrollView otherTray : allTrays) {
+                    if (otherTray != scrollTray && otherTray.getVisibility() == View.VISIBLE) {
+                        otherTray.setVisibility(View.GONE);
+                    }
+                }
+                scrollTray.setVisibility(View.VISIBLE);
             }
-            tvColor.setText(currentFrameColorName);
-            tvColor.setTextColor(currentFrameColor);
-            if (deepSettingsListener != null) deepSettingsListener.onFrameLineColorChanged(currentFrameColor, currentFrameColorName);
         });
+    }
 
-        // Look-Around Dimmer Row
-        TextView tvDim = dialogView.findViewById(R.id.tvLookAroundDimVal);
-        tvDim.setText(currentDimName);
-        dialogView.findViewById(R.id.rowLookAroundDim).setOnClickListener(v -> {
-            if (currentDimName.contains("25%")) {
-                currentDimName = "50% Dark Letterbox";
-                currentDim = 0.50f;
-            } else if (currentDimName.contains("50%")) {
-                currentDimName = "0% Fully Clear";
-                currentDim = 0.0f;
+    private void updateChipVisual(TextView chip, boolean isSelected, int customColor) {
+        if (isSelected) {
+            chip.setBackgroundResource(R.drawable.bg_option_chip_selected);
+            if (customColor != -1) {
+                chip.setTextColor(customColor);
             } else {
-                currentDimName = "25% Cinema Shade";
-                currentDim = 0.25f;
+                chip.setTextColor(Color.parseColor("#FF9800"));
             }
-            tvDim.setText(currentDimName);
-            if (deepSettingsListener != null) deepSettingsListener.onLookAroundDimChanged(currentDim, currentDimName);
-        });
+        } else {
+            chip.setBackgroundResource(R.drawable.bg_option_chip_unselected);
+            chip.setTextColor(Color.parseColor("#B3FFFFFF"));
+        }
+    }
 
-        dialog.show();
+    private int findOptionIndex(String[] options, String target) {
+        if (options == null || target == null) return 0;
+        for (int i = 0; i < options.length; i++) {
+            if (options[i].equalsIgnoreCase(target) || target.contains(options[i]) || options[i].contains(target)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private int dpToPx(int dp) {
+        return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 }

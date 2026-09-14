@@ -1,65 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/deepSettingsRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_qmenu_glass"
-    android:padding="20dp"
-    android:paddingBottom="36dp">
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="24dp">
 
-    <!-- Drag Handle -->
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:background="#4DFFFFFF"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"/>
-
-    <!-- Header Row -->
-    <RelativeLayout
+    <!-- Drag Handle Container for swipe gestures -->
+    <LinearLayout
+        android:id="@+id/dragHandleContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp">
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:paddingBottom="12dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="CAMERA SETTINGS"
-            android:textColor="@color/brand_amber"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.1"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"/>
+        <View
+            android:id="@+id/dragHandle"
+            android:layout_width="48dp"
+            android:layout_height="5dp"
+            android:background="@drawable/bg_drag_handle" />
+    </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/btnCloseSettings"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:tint="#FFFFFF"
-            android:layout_alignParentEnd="true"
-            android:contentDescription="Close Settings" />
-    </RelativeLayout>
+    <!-- Clean Header -->
+    <TextView
+        android:id="@+id/tvSettingsTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="CAMERA SETTINGS"
+        android:textColor="@color/brand_amber"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.1"
+        android:layout_marginBottom="14dp"/>
 
-    <!-- Scrollable Settings Sections -->
-    <ScrollView
+    <!-- Scrollable Settings Sections using NestedScrollView for seamless sheet coordination -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/settingsScrollView"
         android:layout_width="match_parent"
-        android:layout_height="360dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
         android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/settingsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingBottom="16dp">
 
             <!-- Section 1: Video & Codec -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📹 VIDEO &amp; CODEC"
+                android:text="VIDEO &amp; CODEC"
                 android:textColor="#FF9800"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -74,58 +74,112 @@
                 android:padding="12dp"
                 android:layout_marginBottom="16dp">
 
-                <RelativeLayout
-                    android:id="@+id/rowVideoCodec"
+                <!-- Row 1: Codec -->
+                <LinearLayout
+                    android:id="@+id/containerVideoCodec"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowVideoCodec"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Video Encoding Codec"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvVideoCodecVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="H.264 (AVC)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollVideoCodec"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Video Encoding Codec"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvVideoCodecVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="H.264 (AVC)"
-                        android:textColor="@color/brand_amber"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupVideoCodec"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
 
-                <RelativeLayout
-                    android:id="@+id/rowVideoBitrate"
+                <!-- Row 2: Bitrate -->
+                <LinearLayout
+                    android:id="@+id/containerVideoBitrate"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowVideoBitrate"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Bitrate Quality"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvVideoBitrateVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="High (50 Mbps)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollVideoBitrate"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Bitrate Quality"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvVideoBitrateVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="High (50 Mbps)"
-                        android:textColor="@color/brand_amber"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupVideoBitrate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Section 2: Viewfinder & Frame Lines -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📐 VIEWFINDER &amp; FRAME LINES"
+                android:text="VIEWFINDER &amp; FRAME LINES"
                 android:textColor="#FF9800"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -140,58 +194,112 @@
                 android:padding="12dp"
                 android:layout_marginBottom="16dp">
 
-                <RelativeLayout
-                    android:id="@+id/rowFrameLineColor"
+                <!-- Row 3: Frame Line Color -->
+                <LinearLayout
+                    android:id="@+id/containerFrameLineColor"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowFrameLineColor"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Frame Line Color"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvFrameLineColorVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Neon Green"
+                            android:textColor="#00FF66"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollFrameLineColor"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Frame Line Color"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvFrameLineColorVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🟢 Neon Green"
-                        android:textColor="#00FF66"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupFrameLineColor"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
 
-                <RelativeLayout
-                    android:id="@+id/rowLookAroundDim"
+                <!-- Row 4: Look-Around Dimmer -->
+                <LinearLayout
+                    android:id="@+id/containerLookAroundDim"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowLookAroundDim"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Look-Around Shading"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvLookAroundDimVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="25% Cinema Shade"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollLookAroundDim"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Look-Around Shading"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvLookAroundDimVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="25% Cinema Shade"
-                        android:textColor="@color/brand_amber"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupLookAroundDim"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Section 3: General & Hardware Storage -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="⚙️ GENERAL &amp; STORAGE"
+                android:text="GENERAL &amp; STORAGE"
                 android:textColor="#FF9800"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -206,54 +314,108 @@
                 android:padding="12dp"
                 android:layout_marginBottom="16dp">
 
-                <RelativeLayout
-                    android:id="@+id/rowVolumeKey"
+                <!-- Row 5: Volume Key -->
+                <LinearLayout
+                    android:id="@+id/containerVolumeKey"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowVolumeKey"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Volume Key Action"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvVolumeKeyVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Shutter / Record"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollVolumeKey"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Volume Key Action"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvVolumeKeyVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Shutter / Record"
-                        android:textColor="@color/brand_amber"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupVolumeKey"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
 
-                <RelativeLayout
-                    android:id="@+id/rowHaptics"
+                <!-- Row 6: Tactile Haptics -->
+                <LinearLayout
+                    android:id="@+id/containerHaptics"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp">
-                    <TextView
-                        android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowHaptics"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tactile Haptic Feedback"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvHapticsVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Crisp Ticks (ON)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollHaptics"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Tactile Haptic Feedback"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:layout_centerVertical="true"/>
-                    <TextView
-                        android:id="@+id/tvHapticsVal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Crisp Ticks (ON)"
-                        android:textColor="@color/brand_amber"
-                        android:textSize="12sp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"/>
-                </RelativeLayout>
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupHaptics"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
             </LinearLayout>
 
         </LinearLayout>
-    </ScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

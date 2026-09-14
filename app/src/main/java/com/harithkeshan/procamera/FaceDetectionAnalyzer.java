@@ -130,12 +130,13 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
 
     private void tapToFocus(float normalizedX, float normalizedY) {
         if (previewView == null || cameraControl == null) return;
-        
-        // Convert normalized coordinates (from image analysis) to preview view coordinates
-        MeteringPointFactory factory = previewView.getMeteringPointFactory();
-        MeteringPoint point = factory.createPoint(normalizedX * previewView.getWidth(), normalizedY * previewView.getHeight());
-        FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).build();
-        cameraControl.startFocusAndMetering(action);
+        try {
+            // Convert normalized coordinates (from image analysis) to preview view coordinates
+            MeteringPointFactory factory = previewView.getMeteringPointFactory();
+            MeteringPoint point = factory.createPoint(normalizedX * previewView.getWidth(), normalizedY * previewView.getHeight());
+            FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).build();
+            cameraControl.startFocusAndMetering(action);
+        } catch (Exception ignored) {}
     }
 
     public void stop() {

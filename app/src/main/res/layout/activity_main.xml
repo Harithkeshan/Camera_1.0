@@ -7,12 +7,10 @@
     android:background="#000000">
 
     <!-- 1. Top Status / Telemetry Bar (Outside Preview) -->
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/statusBar"
         android:layout_width="0dp"
         android:layout_height="52dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:background="#000000"
@@ -20,56 +18,59 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <TextView
-            android:id="@+id/tvStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="[1x] AF-C PRO"
-            android:textColor="@color/brand_amber"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.05" />
-
+        <!-- Left: Quick Resolution & Frame Rate Chip -->
         <TextView
             android:id="@+id/chipResFps"
             style="@style/HudChip"
-            android:layout_marginStart="8dp"
-            android:text="4K 60" />
+            android:text="4K 60"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
+        <!-- Center: Live Recording Timer & Tally (Active during recording) -->
         <TextView
             android:id="@+id/tvTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="🔴 00:00:00"
             android:textColor="@color/brand_orange_primary"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold"
-            android:layout_marginStart="8dp"
-            android:visibility="gone"/>
+            android:letterSpacing="0.05"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
+        <!-- Right-Center: Clean Storage Indicator (Active when idle) -->
         <TextView
             android:id="@+id/tvBatteryStorage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🔋 85%  💾 120GB"
+            android:text="120 GB FREE"
             android:textColor="#80FFFFFF"
             android:textSize="11sp"
-            android:layout_marginEnd="12dp" />
+            android:textStyle="bold"
+            android:letterSpacing="0.05"
+            android:layout_marginEnd="12dp"
+            app:layout_constraintEnd_toStartOf="@id/btnSettings"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
+        <!-- Right: Deep Settings Gear -->
         <ImageButton
             android:id="@+id/btnSettings"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_gear_settings"
-            android:contentDescription="Deep Settings" />
+            android:contentDescription="Deep Settings"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
-    </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- 2. Sacred 3:4 Camera Preview Viewfinder -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -293,7 +294,8 @@
             android:layout_height="52dp"
             android:background="@drawable/bg_circle"
             android:src="@drawable/ic_flip_cam"
-            android:scaleType="centerInside"
+            android:scaleType="fitCenter"
+            android:padding="10dp"
             android:tint="@color/white"
             app:layout_constraintTop_toTopOf="@id/btnRecord"
             app:layout_constraintBottom_toBottomOf="@id/btnRecord"
