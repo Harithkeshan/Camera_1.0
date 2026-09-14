@@ -159,6 +159,12 @@ public class TimeLapseManager {
         this.cameraInfo    = info;
     }
 
+    public void bind(CameraControl control, CameraInfo info, ImageCapture imageCapture) {
+        this.cameraControl = control;
+        this.cameraInfo = info;
+        this.imageCapture = imageCapture;
+    }
+
     public void setCallback(Callback callback) {
         this.callback = callback;
     }

@@ -1,0 +1,352 @@
+package com.harithkeshan.procamera;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.GridLayout;
+import android.widget.ImageView;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.ViewPager2;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class QMenuController {
+
+    public enum Mode {
+        PHOTO("PHOTO"),
+        VIDEO("VIDEO"),
+        PRO("PRO"),
+        CINEMA("CINEMA"),
+        SLO_MO("SLO-MO"),
+        TIMELAPSE("TIMELAPSE");
+
+        public final String label;
+        Mode(String label) { this.label = label; }
+    }
+
+    public static class TileConfig {
+        public final String id;
+        public final String label;
+        public int iconRes;
+        public String currentValue;
+        public final List<String> options;
+
+        public TileConfig(String id, String label, int iconRes, String currentValue, List<String> options) {
+            this.id = id;
+            this.label = label;
+            this.iconRes = iconRes;
+            this.currentValue = currentValue;
+            this.options = options;
+        }
+    }
+
+    public interface OnSettingChangeListener {
+        void onSettingChanged(Mode mode, String settingId, String newValue);
+    }
+
+    private final Context context;
+    private final View qmenuRootView;
+    private final TextView tvQMenuTitle;
+    private final TextView tvQMenuModeSub;
+    private final ViewPager2 viewPager;
+    private final View dotPage1;
+    private final View dotPage2;
+    private final OnSettingChangeListener listener;
+
+    private Mode currentMode = Mode.VIDEO;
+    private final Map<Mode, List<TileConfig>> modeConfigurations = new HashMap<>();
+
+    public QMenuController(Context context, View qmenuRootView, OnSettingChangeListener listener) {
+        this.context = context;
+        this.qmenuRootView = qmenuRootView;
+        this.listener = listener;
+
+        this.tvQMenuTitle = qmenuRootView.findViewById(R.id.tvQMenuTitle);
+        this.tvQMenuModeSub = qmenuRootView.findViewById(R.id.tvQMenuModeSub);
+        this.viewPager = qmenuRootView.findViewById(R.id.viewPagerQMenu);
+        this.dotPage1 = qmenuRootView.findViewById(R.id.dotPage1);
+        this.dotPage2 = qmenuRootView.findViewById(R.id.dotPage2);
+
+        initModeConfigs();
+        setupViewPager();
+    }
+
+    private void initModeConfigs() {
+        // 1. PHOTO MODE
+        List<TileConfig> photoTiles = new ArrayList<>();
+        // Page 1
+        photoTiles.add(new TileConfig("format", "Format", R.drawable.ic_shutter_photo, "JPEG", List.of("JPEG", "RAW (DNG)", "RAW + JPEG")));
+        photoTiles.add(new TileConfig("ratio", "Aspect Ratio", R.drawable.ic_frame_guide, "4:3 (Full)", List.of("4:3 (Full)", "16:9", "1:1 Square", "3:2")));
+        photoTiles.add(new TileConfig("timer", "Self Timer", R.drawable.ic_timer_stopwatch, "OFF", List.of("OFF", "3s", "5s", "10s")));
+        photoTiles.add(new TileConfig("flash", "Flash", R.drawable.ic_flash_auto, "Auto", List.of("Auto", "Flash ON", "Flash OFF", "Torch")));
+        photoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Mono Noir")));
+        photoTiles.add(new TileConfig("hdr", "HDR", R.drawable.ic_resolution_4k, "Auto HDR", List.of("Auto HDR", "HDR ON", "HDR OFF")));
+        // Page 2
+        photoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Horizon Leveler", "Center Mark")));
+        photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point")));
+        modeConfigurations.put(Mode.PHOTO, photoTiles);
+
+        // 2. VIDEO MODE
+        List<TileConfig> videoTiles = new ArrayList<>();
+        // Page 1
+        videoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "720p HD", "4K Open-Gate")));
+        videoTiles.add(new TileConfig("fps", "Frame Rate", R.drawable.ic_fps_gauge, "60 FPS", List.of("60 FPS", "30 FPS", "24 FPS Cinema")));
+        videoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "9:16 Reel", "4:3 Full", "OFF")));
+        videoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "Standard EIS", "OFF")));
+        videoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir")));
+        videoTiles.add(new TileConfig("torch", "Torch", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
+        // Page 2
+        videoTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
+        videoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Horizon Leveler", "Center Mark")));
+        videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point")));
+        modeConfigurations.put(Mode.VIDEO, videoTiles);
+
+        // 3. PRO MODE
+        List<TileConfig> proTiles = new ArrayList<>();
+        // Page 1
+        proTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 60fps", List.of("4K 60fps", "4K 30fps", "4K 24fps", "1080p 60fps", "1080p 24fps")));
+        proTiles.add(new TileConfig("peaking", "Focus Peaking", R.drawable.ic_focus_peaking, "OFF", List.of("OFF", "Peaking Green", "Peaking Red", "Peaking Cyan")));
+        proTiles.add(new TileConfig("zebra", "Zebra Stripe", R.drawable.ic_zebra_stripes, "OFF", List.of("OFF", "70% Skin", "100% Highlight")));
+        proTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "2.39:1 Cinema", List.of("2.39:1 Cinema", "16:9 Cinema", "4:3 Open-Gate", "OFF")));
+        proTiles.add(new TileConfig("lut", "Color Profile", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Cine-Log", "Mono Noir")));
+        proTiles.add(new TileConfig("audio", "Audio Input", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT Mic")));
+        // Page 2
+        proTiles.add(new TileConfig("grid", "Grid & Level", R.drawable.ic_grid_guidelines, "Horizon Level", List.of("OFF", "Horizon Leveler", "Rule of 3rds", "Phi Grid", "Fibonacci", "Center Mark")));
+        proTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
+        proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "OFF (Tripod)")));
+        modeConfigurations.put(Mode.PRO, proTiles);
+
+        // 4. CINEMA MODE
+        List<TileConfig> cinemaTiles = new ArrayList<>();
+        // Page 1
+        cinemaTiles.add(new TileConfig("aperture", "Aperture Iris", R.drawable.ic_aperture_iris, "f/1.4 Blur", List.of("f/1.4 (Max Blur)", "f/2.0", "f/2.8", "f/4.0", "OFF (Sharp)")));
+        cinemaTiles.add(new TileConfig("lut", "3D Film LUT", R.drawable.ic_film_lut, "Kodak 2383", List.of("Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir", "Natural")));
+        cinemaTiles.add(new TileConfig("guide", "Cinema Frame", R.drawable.ic_frame_guide, "2.39:1", List.of("2.39:1 Anamorphic", "16:9 Cinema", "OFF")));
+        cinemaTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 24fps", List.of("4K 24fps (Cinema)", "4K 30fps", "1080p 24fps", "1080p 60fps")));
+        cinemaTiles.add(new TileConfig("face_af", "Eye-AF Track", R.drawable.ic_face_eye_af, "Eye-AF Lock", List.of("Eye-AF Lock", "Center Point", "OFF")));
+        cinemaTiles.add(new TileConfig("torch", "Soft Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Soft Light ON")));
+        // Page 2
+        cinemaTiles.add(new TileConfig("grid", "Grid / Level", R.drawable.ic_grid_guidelines, "Golden Ratio", List.of("OFF", "Phi Grid", "Rule of 3rds", "Fibonacci", "Horizon Leveler")));
+        cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "OFF")));
+        modeConfigurations.put(Mode.CINEMA, cinemaTiles);
+
+        // 5. SLO-MO MODE
+        List<TileConfig> slomoTiles = new ArrayList<>();
+        slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS 4x", List.of("120 FPS (4x)", "240 FPS (8x)")));
+        slomoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "1080p FHD", List.of("1080p FHD", "720p HD")));
+        slomoTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "Torch ON", List.of("Torch ON (Boost)", "OFF")));
+        slomoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Action OIS", List.of("Action OIS", "OFF")));
+        slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9", "9:16 Reel", "OFF")));
+        slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Center Mark", "OFF")));
+        modeConfigurations.put(Mode.SLO_MO, slomoTiles);
+
+        // 6. TIMELAPSE MODE
+        List<TileConfig> lapseTiles = new ArrayList<>();
+        lapseTiles.add(new TileConfig("speed", "Speed Mode", R.drawable.ic_timelapse_clock, "Normal", List.of("Normal (Walking)", "Fast (Clouds)", "Slow (Sunset)", "Custom...")));
+        lapseTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "4K Open-Gate")));
+        lapseTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9", "9:16 Reel", "4:3 Full", "OFF")));
+        lapseTiles.add(new TileConfig("ae_smooth", "AE Smooth", R.drawable.ic_fps_gauge, "Anti-Flicker", List.of("Anti-Flicker ON", "AE Fixed Lock", "Auto")));
+        lapseTiles.add(new TileConfig("duration", "Clip Length", R.drawable.ic_timer_stopwatch, "Unlimited", List.of("Unlimited", "10s Clip", "30s Clip", "60s Clip")));
+        lapseTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Leveler ON", List.of("Leveler ON (Tripod)", "OFF")));
+        // Page 2
+        lapseTiles.add(new TileConfig("grid", "Grid Guides", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        lapseTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
+        modeConfigurations.put(Mode.TIMELAPSE, lapseTiles);
+    }
+
+    private void setupViewPager() {
+        viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                super.onPageSelected(position);
+                dotPage1.setBackgroundResource(position == 0 ? R.drawable.bg_mode_pill_active : R.drawable.bg_hud_chip);
+                dotPage1.setAlpha(position == 0 ? 1.0f : 0.4f);
+
+                dotPage2.setBackgroundResource(position == 1 ? R.drawable.bg_mode_pill_active : R.drawable.bg_hud_chip);
+                dotPage2.setAlpha(position == 1 ? 1.0f : 0.4f);
+            }
+        });
+        updateMode(Mode.VIDEO);
+    }
+
+    public void updateMode(Mode newMode) {
+        this.currentMode = newMode;
+        tvQMenuModeSub.setText(" • " + newMode.label);
+
+        List<TileConfig> allTiles = modeConfigurations.get(newMode);
+        if (allTiles == null) return;
+
+        // Split tiles into Page 1 (first 6) and Page 2 (remaining)
+        List<TileConfig> page1Tiles = new ArrayList<>();
+        List<TileConfig> page2Tiles = new ArrayList<>();
+
+        for (int i = 0; i < allTiles.size(); i++) {
+            if (i < 6) page1Tiles.add(allTiles.get(i));
+            else page2Tiles.add(allTiles.get(i));
+        }
+
+        List<List<TileConfig>> pages = new ArrayList<>();
+        pages.add(page1Tiles);
+        if (!page2Tiles.isEmpty()) {
+            pages.add(page2Tiles);
+            dotPage2.setVisibility(View.VISIBLE);
+        } else {
+            dotPage2.setVisibility(View.GONE);
+        }
+
+        viewPager.setAdapter(new QMenuPagerAdapter(pages));
+        viewPager.setCurrentItem(0, false);
+    }
+
+    public boolean isVisible() {
+        return qmenuRootView.getVisibility() == View.VISIBLE;
+    }
+
+    public void toggle() {
+        if (isVisible()) {
+            hide();
+        } else {
+            show();
+        }
+    }
+
+    public void show() {
+        qmenuRootView.setVisibility(View.VISIBLE);
+        qmenuRootView.setAlpha(0f);
+        qmenuRootView.setTranslationY(60f);
+        qmenuRootView.animate().alpha(1f).translationY(0f).setDuration(200).start();
+    }
+
+    public void hide() {
+        qmenuRootView.animate().alpha(0f).translationY(60f).setDuration(160).withEndAction(() -> {
+            qmenuRootView.setVisibility(View.GONE);
+        }).start();
+    }
+
+    // Method 3 In-Place Tactile Micro-Wheel Popup
+    private void showMethod3WheelPopup(View anchorTile, TileConfig config) {
+        View popupView = LayoutInflater.from(context).inflate(R.layout.dialog_deep_settings, null);
+        // Instead of full dialog, create a sleek popup window attached to the anchor
+        ViewGroup optionsContainer = new android.widget.LinearLayout(context);
+        ((android.widget.LinearLayout) optionsContainer).setOrientation(android.widget.LinearLayout.VERTICAL);
+        optionsContainer.setBackgroundResource(R.drawable.bg_tile_wheel_popup);
+        optionsContainer.setPadding(8, 8, 8, 8);
+
+        PopupWindow popupWindow = new PopupWindow(optionsContainer,
+                Math.max(anchorTile.getWidth() + 80, 200),
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popupWindow.setElevation(24f);
+
+        for (String option : config.options) {
+            View itemView = LayoutInflater.from(context).inflate(R.layout.item_wheel_option, optionsContainer, false);
+            TextView tv = itemView.findViewById(R.id.optionText);
+            View indicator = itemView.findViewById(R.id.optionIndicator);
+            tv.setText(option);
+
+            boolean isSelected = option.equals(config.currentValue) || option.startsWith(config.currentValue);
+            if (isSelected) {
+                tv.setTextColor(ContextCompat.getColor(context, R.color.brand_amber));
+                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                indicator.setVisibility(View.VISIBLE);
+            } else {
+                tv.setTextColor(Color.WHITE);
+                indicator.setVisibility(View.INVISIBLE);
+            }
+
+            itemView.setOnClickListener(v -> {
+                config.currentValue = option;
+                popupWindow.dismiss();
+                if (viewPager.getAdapter() != null) {
+                    viewPager.getAdapter().notifyDataSetChanged();
+                }
+                if (listener != null) {
+                    listener.onSettingChanged(currentMode, config.id, option);
+                }
+            });
+
+            optionsContainer.addView(itemView);
+        }
+
+        // Show directly above or below the anchor tile
+        int[] location = new int[2];
+        anchorTile.getLocationOnScreen(location);
+        popupWindow.showAtLocation(anchorTile, Gravity.NO_GRAVITY, location[0], location[1] - (config.options.size() * 44 + 40));
+    }
+
+    private class QMenuPagerAdapter extends RecyclerView.Adapter<QMenuPagerAdapter.PageViewHolder> {
+
+        private final List<List<TileConfig>> pages;
+
+        public QMenuPagerAdapter(List<List<TileConfig>> pages) {
+            this.pages = pages;
+        }
+
+        @NonNull
+        @Override
+        public PageViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.page_qmenu_grid, parent, false);
+            return new PageViewHolder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull PageViewHolder holder, int position) {
+            holder.bind(pages.get(position));
+        }
+
+        @Override
+        public int getItemCount() {
+            return pages.size();
+        }
+
+        class PageViewHolder extends RecyclerView.ViewHolder {
+            private final GridLayout grid;
+
+            public PageViewHolder(@NonNull View itemView) {
+                super(itemView);
+                grid = itemView.findViewById(R.id.gridPageRoot);
+            }
+
+            public void bind(List<TileConfig> tiles) {
+                grid.removeAllViews();
+                LayoutInflater inflater = LayoutInflater.from(context);
+
+                for (TileConfig config : tiles) {
+                    View tileView = inflater.inflate(R.layout.item_qmenu_tile, grid, false);
+                    ImageView icon = tileView.findViewById(R.id.tileIcon);
+                    TextView value = tileView.findViewById(R.id.tileValue);
+                    TextView label = tileView.findViewById(R.id.tileLabel);
+
+                    icon.setImageResource(config.iconRes);
+                    value.setText(config.currentValue);
+                    label.setText(config.label);
+
+                    GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+                    params.width = 0;
+                    params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f);
+                    params.rowSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f);
+                    params.setMargins(6, 4, 6, 4);
+                    tileView.setLayoutParams(params);
+
+                    tileView.setOnClickListener(v -> showMethod3WheelPopup(v, config));
+
+                    grid.addView(tileView);
+                }
+            }
+        }
+    }
+}

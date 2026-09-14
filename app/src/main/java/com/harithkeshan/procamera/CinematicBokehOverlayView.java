@@ -65,19 +65,19 @@ public class CinematicBokehOverlayView extends View {
             maskColors = new int[maskW * maskH];
         }
 
-        // Depth blur alpha based on aperture strength
-        // f/1.4 = stronger depth tint/blur (e.g. 140 alpha), f/4.0 = subtle (e.g. 40 alpha)
-        int maxBlurAlpha = Math.min(180, aperture.blurRadius * 4);
+        // Soft gradient depth alpha based on aperture strength
+        int maxBlurAlpha = Math.min(130, aperture.blurRadius * 3);
 
         for (int i = 0; i < maskW * maskH; i++) {
             float confidence = floatBuffer.get();
-            // confidence: 1.0 = subject, 0.0 = background
-            // Background gets bokeh tint/blur alpha, Subject gets transparent 0 alpha
+            // confidence: 1.0 = subject foreground, 0.0 = background
+            // Use smoothstep falloff for smooth organic boundary
             float bgFactor = Math.max(0.0f, 1.0f - confidence);
+            bgFactor = bgFactor * bgFactor * (3.0f - 2.0f * bgFactor);
             int alpha = (int) (bgFactor * maxBlurAlpha);
             
-            // Subtle cinematic depth color (neutral warm dark tone for optical falloff)
-            maskColors[i] = Color.argb(alpha, 10, 10, 15);
+            // Soft cinematic depth vignette tone
+            maskColors[i] = Color.argb(alpha, 12, 12, 18);
         }
 
         if (maskBitmap == null || maskBitmap.getWidth() != maskW || maskBitmap.getHeight() != maskH) {
@@ -86,26 +86,45 @@ public class CinematicBokehOverlayView extends View {
 
         maskBitmap.setPixels(maskColors, 0, maskW, 0, 0, maskW, maskH);
 
-        // Compute coordinate transformation for rotation and view scaling
+        // Compute exact center-crop fillCenter coordinate transformation
         transformMatrix.reset();
 
         int viewW = getWidth();
         int viewH = getHeight();
         if (viewW > 0 && viewH > 0) {
-            // ML Kit produces rotated mask or raw coordinates
-            // Rotate center
-            transformMatrix.postRotate(rotationDegrees, maskW / 2f, maskH / 2f);
-            
-            // Effective rotated dimensions
-            float effectiveW = (rotationDegrees == 90 || rotationDegrees == 270) ? maskH : maskW;
-            float effectiveH = (rotationDegrees == 90 || rotationDegrees == 270) ? maskW : maskH;
+            float srcW = maskW;
+            float srcH = maskH;
 
-            float scaleX = (float) viewW / effectiveW;
-            float scaleY = (float) viewH / effectiveH;
-            transformMatrix.postScale(scaleX, scaleY);
+            if (maskW > maskH && viewH > viewW) {
+                // Mask buffer is landscape while device view is portrait
+                if (rotationDegrees == 90) {
+                    transformMatrix.postRotate(90);
+                    transformMatrix.postTranslate(maskH, 0);
+                    srcW = maskH;
+                    srcH = maskW;
+                } else if (rotationDegrees == 270) {
+                    transformMatrix.postRotate(270);
+                    transformMatrix.postTranslate(0, maskW);
+                    srcW = maskH;
+                    srcH = maskW;
+                } else if (rotationDegrees == 180) {
+                    transformMatrix.postRotate(180);
+                    transformMatrix.postTranslate(maskW, maskH);
+                }
+            }
+
+            // Calculate uniform scale and center-crop translation matching PreviewView scaleType="fillCenter"
+            float scale = Math.max((float) viewW / srcW, (float) viewH / srcH);
+            float scaledW = srcW * scale;
+            float scaledH = srcH * scale;
+            float dx = (viewW - scaledW) / 2.0f;
+            float dy = (viewH - scaledH) / 2.0f;
+
+            transformMatrix.postScale(scale, scale);
+            transformMatrix.postTranslate(dx, dy);
 
             if (isFrontCamera) {
-                transformMatrix.postScale(-1f, 1f, viewW / 2f, viewH / 2f);
+                transformMatrix.postScale(-1.0f, 1.0f, viewW / 2.0f, viewH / 2.0f);
             }
         }
 

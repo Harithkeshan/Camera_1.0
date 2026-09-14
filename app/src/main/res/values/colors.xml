@@ -3,11 +3,32 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     
-    <!-- Brand Custom Redesign Colors -->
-    <color name="brand_amber">#F5A623</color>
-    <color name="brand_amber_dim">#99F5A623</color>
-    <color name="brand_red_rec">#FF3B30</color>
-    <color name="surface_glass">#88000000</color>
-    <color name="surface_card">#CC0D0D0D</color>
-    <color name="surface_chip">#33FFFFFF</color>
+    <!-- Signature Brand Orange & Amber Accents -->
+    <color name="brand_amber">#FF9800</color>
+    <color name="brand_orange_primary">#FF8A00</color>
+    <color name="brand_orange_glow">#4DFF9800</color>
+    <color name="brand_amber_dim">#80FF9800</color>
+    <color name="brand_red_rec">#FF8A00</color> <!-- Unified Brand Orange for Recording -->
+    
+    <!-- UI Surface & Glassmorphism Colors -->
+    <color name="surface_dark_deck">#F20A0A0A</color>
+    <color name="surface_glass">#D9121212</color>
+    <color name="surface_card">#E61A1A1A</color>
+    <color name="surface_tile_normal">#33252525</color>
+    <color name="surface_tile_active">#4DFF9800</color>
+    <color name="surface_chip">#26FFFFFF</color>
+    <color name="surface_border">#33FFFFFF</color>
+    <color name="surface_border_orange">#CCFF9800</color>
+    
+    <!-- Text Colors -->
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#B3FFFFFF</color>
+    <color name="text_dim">#66FFFFFF</color>
+    <color name="text_orange">#FF9800</color>
+    
+    <!-- Assist Colors -->
+    <color name="guide_neon_green">#00FF66</color>
+    <color name="guide_amber">#FF9800</color>
+    <color name="guide_cyan">#00E5FF</color>
+    <color name="guide_white">#FFFFFF</color>
 </resources>

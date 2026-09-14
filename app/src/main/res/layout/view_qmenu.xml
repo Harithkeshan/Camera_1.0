@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/qmenuContainer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_qmenu_glass"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="12dp"
+    android:layout_marginStart="10dp"
+    android:layout_marginEnd="10dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- Header: Mode Title + Page Dots Indicator -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_alignParentStart="true">
+
+            <TextView
+                android:id="@+id/tvQMenuTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Q-MENU"
+                android:textColor="@color/brand_amber"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.1" />
+
+            <TextView
+                android:id="@+id/tvQMenuModeSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=" • VIDEO"
+                android:textColor="#80FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Page Dots -->
+        <LinearLayout
+            android:id="@+id/layoutPageDots"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_alignParentEnd="true">
+
+            <View
+                android:id="@+id/dotPage1"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_mode_pill_active"
+                android:layout_marginEnd="4dp"/>
+
+            <View
+                android:id="@+id/dotPage2"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_hud_chip"
+                android:alpha="0.4"/>
+        </LinearLayout>
+    </RelativeLayout>
+
+    <!-- Paged ViewPager2 Container for 2-Row Grid Pages -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/viewPagerQMenu"
+        android:layout_width="match_parent"
+        android:layout_height="140dp" />
+
+</LinearLayout>

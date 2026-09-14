@@ -69,24 +69,22 @@ public class FaceOverlayView extends View {
         int viewH = getHeight();
         if (viewW == 0 || viewH == 0) return;
 
-        // The camera sensor is landscape, but the phone is in portrait.
-        // ML Kit's InputImage.fromMediaImage() applies the rotation to the coordinates,
-        // so the bounding box X maps to the portrait X axis and Y maps to the portrait Y axis,
-        // BUT the imageProxy.getWidth()/getHeight() are the RAW sensor dimensions (landscape).
-        // After rotation: effective width = imageHeight, effective height = imageWidth.
-        float effectiveW = imageHeight;
-        float effectiveH = imageWidth;
+        float srcW = (imageWidth > imageHeight && viewH > viewW) ? imageHeight : imageWidth;
+        float srcH = (imageWidth > imageHeight && viewH > viewW) ? imageWidth : imageHeight;
 
-        float scaleX = viewW / effectiveW;
-        float scaleY = viewH / effectiveH;
+        float scale = Math.max((float) viewW / srcW, (float) viewH / srcH);
+        float scaledW = srcW * scale;
+        float scaledH = srcH * scale;
+        float dx = (viewW - scaledW) / 2.0f;
+        float dy = (viewH - scaledH) / 2.0f;
 
         for (Face face : faces) {
             android.graphics.Rect bounds = face.getBoundingBox();
 
-            float left   = bounds.left   * scaleX;
-            float top    = bounds.top    * scaleY;
-            float right  = bounds.right  * scaleX;
-            float bottom = bounds.bottom * scaleY;
+            float left   = bounds.left   * scale + dx;
+            float top    = bounds.top    * scale + dy;
+            float right  = bounds.right  * scale + dx;
+            float bottom = bounds.bottom * scale + dy;
 
             // Mirror for front camera
             if (isFrontCamera) {

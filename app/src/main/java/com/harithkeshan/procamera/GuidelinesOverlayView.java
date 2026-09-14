@@ -21,15 +21,32 @@ public class GuidelinesOverlayView extends View {
         FIBONACCI_SPIRAL
     }
 
+    public enum FrameLineRatio {
+        NONE,
+        RATIO_16_9,
+        RATIO_239_1,
+        RATIO_9_16,
+        RATIO_1_1,
+        RATIO_4_3
+    }
+
     private GridType currentGrid = GridType.NONE;
+    private FrameLineRatio frameLineRatio = FrameLineRatio.NONE;
     private boolean showStraighten = false;
     private boolean showCenterMark = false;
     private float tiltAngle = 0f;
+
+    private int frameLineColor = Color.parseColor("#00FF66"); // Neon Green
+    private float outerDimOpacity = 0.25f; // 25% look-around shade
 
     private Paint gridPaint;
     private Paint yellowPaint;
     private Paint centerPaint;
     private Paint horizonPaint;
+    private Paint frameLinePaint;
+    private Paint frameLineBracketPaint;
+    private Paint outerDimPaint;
+    private RectF frameRect = new RectF();
 
     public GuidelinesOverlayView(Context context) {
         super(context);
@@ -49,27 +66,66 @@ public class GuidelinesOverlayView extends View {
         gridPaint.setAntiAlias(true);
 
         yellowPaint = new Paint();
-        yellowPaint.setColor(Color.YELLOW);
+        yellowPaint.setColor(Color.parseColor("#FF9800"));
         yellowPaint.setStrokeWidth(3.0f);
         yellowPaint.setStyle(Paint.Style.STROKE);
         yellowPaint.setAntiAlias(true);
 
         centerPaint = new Paint();
-        centerPaint.setColor(Color.argb(200, 255, 255, 255));
+        centerPaint.setColor(Color.argb(220, 255, 255, 255));
         centerPaint.setStrokeWidth(2.5f);
         centerPaint.setStyle(Paint.Style.STROKE);
         centerPaint.setAntiAlias(true);
 
         horizonPaint = new Paint();
-        horizonPaint.setColor(Color.argb(150, 255, 255, 255));
+        horizonPaint.setColor(Color.argb(160, 255, 255, 255));
         horizonPaint.setStrokeWidth(2.0f);
         horizonPaint.setStyle(Paint.Style.STROKE);
         horizonPaint.setPathEffect(new DashPathEffect(new float[]{10, 10}, 0));
         horizonPaint.setAntiAlias(true);
+
+        frameLinePaint = new Paint();
+        frameLinePaint.setColor(frameLineColor);
+        frameLinePaint.setStrokeWidth(2.5f);
+        frameLinePaint.setStyle(Paint.Style.STROKE);
+        frameLinePaint.setAntiAlias(true);
+
+        frameLineBracketPaint = new Paint();
+        frameLineBracketPaint.setColor(frameLineColor);
+        frameLineBracketPaint.setStrokeWidth(4.5f);
+        frameLineBracketPaint.setStyle(Paint.Style.STROKE);
+        frameLineBracketPaint.setStrokeCap(Paint.Cap.SQUARE);
+        frameLineBracketPaint.setAntiAlias(true);
+
+        outerDimPaint = new Paint();
+        outerDimPaint.setColor(Color.argb((int)(outerDimOpacity * 255), 0, 0, 0));
+        outerDimPaint.setStyle(Paint.Style.FILL);
     }
 
     public void setGridType(GridType type) {
         this.currentGrid = type;
+        invalidate();
+    }
+
+    public void setFrameLineRatio(FrameLineRatio ratio) {
+        this.frameLineRatio = ratio;
+        invalidate();
+    }
+
+    public FrameLineRatio getFrameLineRatio() {
+        return this.frameLineRatio;
+    }
+
+    public void setFrameLineColor(int color) {
+        this.frameLineColor = color;
+        frameLinePaint.setColor(color);
+        frameLineBracketPaint.setColor(color);
+        invalidate();
+    }
+
+    public void setOuterDimOpacity(float opacity) {
+        this.outerDimOpacity = Math.max(0f, Math.min(1f, opacity));
+        outerDimPaint.setColor(Color.argb((int)(this.outerDimOpacity * 255), 0, 0, 0));
         invalidate();
     }
 
@@ -94,6 +150,12 @@ public class GuidelinesOverlayView extends View {
         int w = getWidth();
         int h = getHeight();
 
+        // 1. Draw Cinema Frame Lines & Look-Around Area
+        if (frameLineRatio != FrameLineRatio.NONE && frameLineRatio != FrameLineRatio.RATIO_4_3) {
+            drawCinemaFrameLines(canvas, w, h);
+        }
+
+        // 2. Draw Grids inside the active frame
         switch (currentGrid) {
             case RULE_OF_THIRDS:
                 drawRuleOfThirds(canvas, w, h);
@@ -114,6 +176,69 @@ public class GuidelinesOverlayView extends View {
 
         if (showStraighten) drawStraighten(canvas, w, h);
         if (showCenterMark) drawCenterMark(canvas, w, h);
+    }
+
+    private void drawCinemaFrameLines(Canvas canvas, int w, int h) {
+        boolean isPortrait = h > w;
+        float targetRatio = isPortrait ? (9f / 16f) : (16f / 9f);
+        if (frameLineRatio == FrameLineRatio.RATIO_239_1) {
+            targetRatio = isPortrait ? (1f / 2.39f) : 2.39f;
+        } else if (frameLineRatio == FrameLineRatio.RATIO_1_1) {
+            targetRatio = 1.0f;
+        } else if (frameLineRatio == FrameLineRatio.RATIO_9_16 || frameLineRatio == FrameLineRatio.RATIO_16_9) {
+            targetRatio = isPortrait ? (9f / 16f) : (16f / 9f);
+        } else if (frameLineRatio == FrameLineRatio.RATIO_4_3) {
+            targetRatio = isPortrait ? (3f / 4f) : (4f / 3f);
+        }
+
+        float boxW, boxH;
+        float currentRatio = (float) w / (float) h;
+
+        if (currentRatio < targetRatio) {
+            // Screen is taller than target -> fit width, letterbox top/bottom
+            boxW = w;
+            boxH = w / targetRatio;
+        } else {
+            // Screen is wider than target -> fit height, pillarbox sides
+            boxH = h;
+            boxW = h * targetRatio;
+        }
+
+        float left = (w - boxW) / 2f;
+        float top = (h - boxH) / 2f;
+        float right = left + boxW;
+        float bottom = top + boxH;
+        frameRect.set(left, top, right, bottom);
+
+        // A. Draw Outer Look-Around Shade
+        if (outerDimOpacity > 0.01f) {
+            // Top shade
+            if (top > 0) canvas.drawRect(0, 0, w, top, outerDimPaint);
+            // Bottom shade
+            if (bottom < h) canvas.drawRect(0, bottom, w, h, outerDimPaint);
+            // Left shade
+            if (left > 0) canvas.drawRect(0, top, left, bottom, outerDimPaint);
+            // Right shade
+            if (right < w) canvas.drawRect(right, top, w, bottom, outerDimPaint);
+        }
+
+        // B. Draw Thin Frame Line Outline
+        canvas.drawRect(frameRect, frameLinePaint);
+
+        // C. Draw Bold Corner Brackets
+        float bracketLen = Math.min(boxW, boxH) * 0.12f;
+        // Top-Left
+        canvas.drawLine(left, top, left + bracketLen, top, frameLineBracketPaint);
+        canvas.drawLine(left, top, left, top + bracketLen, frameLineBracketPaint);
+        // Top-Right
+        canvas.drawLine(right, top, right - bracketLen, top, frameLineBracketPaint);
+        canvas.drawLine(right, top, right, top + bracketLen, frameLineBracketPaint);
+        // Bottom-Left
+        canvas.drawLine(left, bottom, left + bracketLen, bottom, frameLineBracketPaint);
+        canvas.drawLine(left, bottom, left, bottom - bracketLen, frameLineBracketPaint);
+        // Bottom-Right
+        canvas.drawLine(right, bottom, right - bracketLen, bottom, frameLineBracketPaint);
+        canvas.drawLine(right, bottom, right, bottom - bracketLen, frameLineBracketPaint);
     }
 
     private void drawRuleOfThirds(Canvas canvas, int w, int h) {
@@ -148,83 +273,39 @@ public class GuidelinesOverlayView extends View {
         float hf = (float) h;
         float d2 = wf * wf + hf * hf;
 
-        // Diagonal from top-left (0, 0) to bottom-right (w, h)
-        canvas.drawLine(0, 0, wf, hf, gridPaint);
+        canvas.drawLine(0, hf, wf, 0, gridPaint);
 
-        // Perpendicular from top-right (w, 0) to the diagonal
-        // Intersection point: (w^3 / d2, w^2*h / d2)
-        float x1 = wf * wf * wf / d2;
-        float y1 = wf * wf * hf / d2;
-        canvas.drawLine(wf, 0, x1, y1, gridPaint);
+        float p1x = wf * hf * hf / d2;
+        float p1y = hf - (hf * hf * hf / d2);
+        canvas.drawLine(0, 0, p1x, p1y, gridPaint);
 
-        // Perpendicular from bottom-left (0, h) to the diagonal
-        // Intersection point: (w*h^2 / d2, h^3 / d2)
-        float x2 = wf * hf * hf / d2;
-        float y2 = hf * hf * hf / d2;
-        canvas.drawLine(0, hf, x2, y2, gridPaint);
+        float p2x = wf - p1x;
+        float p2y = hf - p1y;
+        canvas.drawLine(wf, hf, p2x, p2y, gridPaint);
     }
 
     private void drawPhiGrid(Canvas canvas, int w, int h) {
         float phi = 1.618f;
-        float total = 1 + phi;
-        float unit = w / total;
-        canvas.drawLine(unit, 0, unit, h, gridPaint);
-        canvas.drawLine(w - unit, 0, w - unit, h, gridPaint);
-        float hUnit = h / total;
-        canvas.drawLine(0, hUnit, w, hUnit, gridPaint);
-        canvas.drawLine(0, h - hUnit, w, h - hUnit, gridPaint);
-        Paint innerPaint = new Paint(gridPaint);
-        innerPaint.setColor(Color.argb(100, 255, 255, 255));
-        canvas.drawRect(unit, hUnit, w - unit, h - hUnit, innerPaint);
+        float x1 = w / (1 + phi);
+        float x2 = w - x1;
+        float y1 = h / (1 + phi);
+        float y2 = h - y1;
+
+        canvas.drawLine(x1, 0, x1, h, gridPaint);
+        canvas.drawLine(x2, 0, x2, h, gridPaint);
+        canvas.drawLine(0, y1, w, y1, gridPaint);
+        canvas.drawLine(0, y2, w, y2, gridPaint);
     }
 
     private void drawFibonacciSpiral(Canvas canvas, int w, int h) {
-        float wf = (float) w;
-        float hf = (float) h;
-        float phi = 1.6180339f;
-
-        // Fit a golden rectangle into the available space, respecting orientation
-        float rw, rh;
-        boolean isPortrait = hf > wf;
-
-        if (isPortrait) {
-            // Fit portrait golden rectangle: height/width = phi
-            if (hf / wf > phi) {
-                rw = wf;
-                rh = wf * phi;
-            } else {
-                rh = hf;
-                rw = hf / phi;
-            }
-        } else {
-            // Fit landscape golden rectangle: width/height = phi
-            if (wf / hf > phi) {
-                rh = hf;
-                rw = hf * phi;
-            } else {
-                rw = wf;
-                rh = wf / phi;
-            }
-        }
-
-        float rx = (wf - rw) / 2f;
-        float ry = (hf - rh) / 2f;
-
-        Paint spiralPaint = new Paint(gridPaint);
-        spiralPaint.setColor(Color.argb(200, 255, 215, 0));
-        spiralPaint.setStrokeWidth(3.0f);
-
+        float curX = 0, curY = 0, curW = w, curH = h;
         RectF arcRect = new RectF();
-        float curX = rx, curY = ry, curW = rw, curH = rh;
+        Paint spiralPaint = new Paint(yellowPaint);
 
-        // Shift the starting point for portrait to rotate the spiral 90 deg CW
-        int startStep = isPortrait ? 1 : 0;
-
-        for (int i = 0; i < 10; i++) {
-            int step = (i + startStep) % 4;
+        for (int i = 0; i < 6; i++) {
             float squareSize;
-            switch (step) {
-                case 0: // Square on left
+            switch (i % 4) {
+                case 0:
                     squareSize = curH;
                     arcRect.set(curX, curY, curX + 2 * squareSize, curY + 2 * squareSize);
                     canvas.drawArc(arcRect, 180, 90, false, spiralPaint);
@@ -232,22 +313,22 @@ public class GuidelinesOverlayView extends View {
                     curX += squareSize;
                     curW -= squareSize;
                     break;
-                case 1: // Square on top
+                case 1:
                     squareSize = curW;
-                    arcRect.set(curX - squareSize, curY, curX + squareSize, curY + 2 * squareSize);
+                    arcRect.set(curX + curW - 2 * squareSize, curY, curX + curW, curY + 2 * squareSize);
                     canvas.drawArc(arcRect, 270, 90, false, spiralPaint);
-                    canvas.drawRect(curX, curY, curX + squareSize, curY + squareSize, gridPaint);
+                    canvas.drawRect(curX, curY, curX + curW, curY + squareSize, gridPaint);
                     curY += squareSize;
                     curH -= squareSize;
                     break;
-                case 2: // Square on right
+                case 2:
                     squareSize = curH;
-                    arcRect.set(curX + curW - 2 * squareSize, curY - squareSize, curX + curW, curY + squareSize);
+                    arcRect.set(curX + curW - 2 * squareSize, curY + curH - 2 * squareSize, curX + curW, curY + curH);
                     canvas.drawArc(arcRect, 0, 90, false, spiralPaint);
-                    canvas.drawRect(curX + curW - squareSize, curY, curX + curW, curY + squareSize, gridPaint);
+                    canvas.drawRect(curX + curW - squareSize, curY, curX + curW, curY + curH, gridPaint);
                     curW -= squareSize;
                     break;
-                case 3: // Square on bottom
+                case 3:
                     squareSize = curW;
                     arcRect.set(curX, curY + curH - 2 * squareSize, curX + 2 * squareSize, curY + curH);
                     canvas.drawArc(arcRect, 90, 90, false, spiralPaint);
@@ -264,27 +345,17 @@ public class GuidelinesOverlayView extends View {
         float cy = h / 2f;
         float lineWidth = w * 0.35f;
 
-        // Threshold for "level"
         boolean isLevel = Math.abs(tiltAngle) < 1.0f;
         Paint paint = isLevel ? yellowPaint : gridPaint;
 
-        // 1. Draw static reference line (dashed and faint)
         canvas.drawLine(cx - lineWidth, cy, cx + lineWidth, cy, horizonPaint);
         
-        // 2. Draw rotating horizon line
         canvas.save();
         canvas.rotate(-tiltAngle, cx, cy);
-        
-        // Main level line
         canvas.drawLine(cx - lineWidth, cy, cx + lineWidth, cy, paint);
-
-        // Center notch on rotating line
         canvas.drawLine(cx, cy - 15f, cx, cy + 15f, paint);
-        
-        // Side notches
         canvas.drawLine(cx - lineWidth, cy - 10f, cx - lineWidth, cy + 10f, paint);
         canvas.drawLine(cx + lineWidth, cy - 10f, cx + lineWidth, cy + 10f, paint);
-
         canvas.restore();
     }
 
@@ -295,21 +366,15 @@ public class GuidelinesOverlayView extends View {
         canvas.drawLine(cx - size, cy, cx + size, cy, centerPaint);
         canvas.drawLine(cx, cy - size, cx, cy + size, centerPaint);
         
-        // Draw brackets around center
         float bSize = 60f;
         float bLen = 15f;
-        // Top-left
         canvas.drawLine(cx - bSize, cy - bSize, cx - bSize + bLen, cy - bSize, centerPaint);
         canvas.drawLine(cx - bSize, cy - bSize, cx - bSize, cy - bSize + bLen, centerPaint);
-        // Top-right
         canvas.drawLine(cx + bSize, cy - bSize, cx + bSize - bLen, cy - bSize, centerPaint);
         canvas.drawLine(cx + bSize, cy - bSize, cx + bSize, cy - bSize + bLen, centerPaint);
-        // Bottom-left
         canvas.drawLine(cx - bSize, cy + bSize, cx - bSize + bLen, cy + bSize, centerPaint);
         canvas.drawLine(cx - bSize, cy + bSize, cx - bSize, cy + bSize - bLen, centerPaint);
-        // Bottom-right
         canvas.drawLine(cx + bSize, cy + bSize, cx + bSize - bLen, cy + bSize, centerPaint);
         canvas.drawLine(cx + bSize, cy + bSize, cx + bSize, cy + bSize - bLen, centerPaint);
     }
 }
-

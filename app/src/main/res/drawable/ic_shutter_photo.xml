@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp"
+    android:height="80dp"
+    android:viewportWidth="80"
+    android:viewportHeight="80">
+    <!-- Outer White Ring -->
+    <path
+        android:pathData="M40,40m-36,0a36,36 0 1,1 72,0a36,36 0 1,1 -72,0"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#00000000"/>
+    <!-- Inner Solid White Circle with Orange Border Accent -->
+    <path
+        android:pathData="M40,40m-30,0a30,30 0 1,1 60,0a30,30 0 1,1 -60,0"
+        android:fillColor="#FFFFFFFF"/>
+</vector>

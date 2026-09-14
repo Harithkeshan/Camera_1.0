@@ -45,31 +45,22 @@
         <item name="android:gravity">center</item>
     </style>
 
-    <!-- Style for Flexible Pills (e.g. Slow-Mo & Lapse) -->
-    <style name="PillButtonFlex">
+    <!-- Style for Bottom Mode Carousel Tabs -->
+    <style name="CameraModeTab">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">32dp</item>
-        <item name="android:background">@android:color/transparent</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:gravity">center</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-    </style>
-
-    <!-- Style for Bottom Mode Switcher Options -->
-    <style name="ModeSwitcherText">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#88FFFFFF</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:textColor">#80FFFFFF</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.1</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
         <item name="android:gravity">center</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
     </style>
+
+    <style name="ModeSwitcherText" parent="CameraModeTab" />
 
     <!-- Circular Shape Appearance Overlay -->
     <style name="ShapeAppearanceOverlay.Circular" parent="">

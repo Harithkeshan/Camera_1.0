@@ -59,6 +59,7 @@ public class RecordingController {
     private Recording recording = null;
     private final List<Uri> recordedClips = new ArrayList<>();
     private boolean isMerging = false;
+    private boolean isPaused = false;
 
     public RecordingController(Context context, Callbacks callbacks) {
         this.context = context;
@@ -74,6 +75,10 @@ public class RecordingController {
         return recording != null;
     }
 
+    public boolean isPaused() {
+        return isPaused;
+    }
+
     public boolean isMerging() {
         return isMerging;
     }
@@ -82,14 +87,14 @@ public class RecordingController {
         return !recordedClips.isEmpty();
     }
 
-
     // Tracks if this was the "final" stop (not a camera-switch stop)
     private boolean isFinalStop = false;
     private int pendingFps = 0;
 
     public void startRecording() {
         if (videoCapture == null) return;
-        isFinalStop = false; // reset for new segment
+        isFinalStop = false;
+        isPaused = false;
 
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         String fileName = "clip_" + recordedClips.size() + "_" + timestamp + ".mp4";
@@ -104,6 +109,10 @@ public class RecordingController {
                 .start(ContextCompat.getMainExecutor(context), videoRecordEvent -> {
                     if (videoRecordEvent instanceof VideoRecordEvent.Start) {
                         if (callbacks != null) callbacks.onRecordingStarted();
+                    } else if (videoRecordEvent instanceof VideoRecordEvent.Pause) {
+                        isPaused = true;
+                    } else if (videoRecordEvent instanceof VideoRecordEvent.Resume) {
+                        isPaused = false;
                     } else if (videoRecordEvent instanceof VideoRecordEvent.Finalize) {
                         VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) videoRecordEvent;
                         if (!finalizeEvent.hasError()) {
@@ -111,8 +120,8 @@ public class RecordingController {
                             android.util.Log.d("RecordingController", "Clip finalized. Total clips: " + recordedClips.size() + ", isFinalStop: " + isFinalStop);
                         }
                         recording = null;
+                        isPaused = false;
 
-                        // Only save/merge if this was the FINAL stop, not a camera-switch
                         if (isFinalStop) {
                             android.util.Log.d("RecordingController", "Final stop. Clips to process: " + recordedClips.size());
                             if (recordedClips.size() == 1) {
@@ -125,26 +134,32 @@ public class RecordingController {
                 });
     }
 
+    public void pauseRecording() {
+        if (recording != null && !isPaused) {
+            recording.pause();
+            isPaused = true;
+        }
+    }
+
+    public void resumeRecording() {
+        if (recording != null && isPaused) {
+            recording.resume();
+            isPaused = false;
+        }
+    }
+
     public void stopRecording(int currentFps) {
         stopCurrentSegment(currentFps, true);
     }
 
-    /**
-     * Stops the current recording segment.
-     * @param currentFps current fps setting
-     * @param isFinal true if this is the user's final stop; false if switching cameras
-     */
     public void stopCurrentSegment(int currentFps, boolean isFinal) {
         if (recording != null) {
             isFinalStop = isFinal;
             pendingFps = currentFps;
             recording.stop();
-            // recording = null; <-- do NOT null it here; the Finalize callback will do it
             if (isFinal && callbacks != null) {
                 callbacks.onSavingStarted();
                 callbacks.onRecordingStopped();
-            } else if (!isFinal && callbacks != null) {
-                // Do not call onRecordingStopped() so the UI timer and record button state are maintained
             }
         }
     }
@@ -178,7 +193,7 @@ public class RecordingController {
                 e.printStackTrace();
                 recordedClips.clear();
                 new Handler(Looper.getMainLooper()).post(() -> {
-                    if (callbacks != null) callbacks.onError("Error saving clip");
+                    if (callbacks != null) callbacks.onError("Failed to save recording: " + e.getMessage());
                 });
             }
         }).start();
@@ -186,116 +201,128 @@ public class RecordingController {
 
     private void mergeClips(int currentFps) {
         isMerging = true;
+        new Thread(() -> {
+            try {
+                String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String mergedFileName = "VID_" + timestamp + ".mp4";
+                File mergedFile = new File(context.getExternalFilesDir(null), mergedFileName);
 
-        String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        String outputPath = context.getExternalFilesDir(null).getAbsolutePath() + "/VID_" + timestamp + ".mp4";
+                MediaMuxer muxer = new MediaMuxer(mergedFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                
+                int videoTrackIndex = -1;
+                int audioTrackIndex = -1;
+                int sourceVideoTrack = -1;
+                int sourceAudioTrack = -1;
 
-        // Build the argument list as a proper String[] so paths with spaces/special chars work.
-        // EpMedia's execCmd(String cmd, ...) splits on spaces, so we must use the array overload.
-        List<String> args = new ArrayList<>();
-
-        // Input files
-        for (Uri clipUri : recordedClips) {
-            String path = clipUri.getPath();
-            if (path == null) continue;
-            args.add("-i");
-            args.add(path);
-        }
-
-        // filter_complex: scale all inputs to 1080x1920 (portrait), concat
-        StringBuilder fc = new StringBuilder();
-        for (int i = 0; i < recordedClips.size(); i++) {
-            fc.append("[").append(i).append(":v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[v").append(i).append("];");
-        }
-        for (int i = 0; i < recordedClips.size(); i++) {
-            fc.append("[v").append(i).append("][").append(i).append(":a]");
-        }
-        fc.append("concat=n=").append(recordedClips.size()).append(":v=1:a=1[v][a]");
-
-        args.add("-filter_complex");
-        args.add(fc.toString());
-        args.add("-map"); args.add("[v]");
-        args.add("-map"); args.add("[a]");
-        args.add("-c:v"); args.add("libx264");
-        args.add("-crf"); args.add("23");
-        args.add("-preset"); args.add("ultrafast");
-        args.add("-c:a"); args.add("aac");
-        args.add("-b:a"); args.add("128k");
-        args.add("-y");
-        args.add(outputPath);
-
-        // Prepend "ffmpeg" as EpMedia's internal FFmpegCmd.exec expects it as the first token
-        args.add(0, "ffmpeg");
-        final String[] cmdArray = args.toArray(new String[0]);
-        android.util.Log.d("FFmpeg", "EpMedia FFmpegCmd.exec args: " + args.toString());
-
-        new Handler(Looper.getMainLooper()).post(() ->
-            android.widget.Toast.makeText(context, "Merging clips...", android.widget.Toast.LENGTH_SHORT).show()
-        );
-
-        // Bypass EpEditor.execCmd(String) which splits on spaces and breaks paths.
-        // Call the underlying FFmpegCmd.exec directly with a proper token array.
-        Jni.FFmpegCmd.exec(cmdArray, 0, new VideoHandle.OnEditorListener() {
-            @Override
-            public void onSuccess() {
-                try {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + timestamp + ".mp4");
-                    values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
-
-                    ContentResolver contentResolver = context.getContentResolver();
-                    Uri finalUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-
-                    if (finalUri != null) {
-                        try (FileInputStream in = new FileInputStream(outputPath);
-                             FileChannel inChannel = in.getChannel();
-                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(finalUri, "w");
-                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
-                            inChannel.transferTo(0, inChannel.size(), outChannel);
-                        }
-                        new File(outputPath).delete();
+                MediaExtractor firstExtractor = new MediaExtractor();
+                firstExtractor.setDataSource(context, recordedClips.get(0), null);
+                
+                for (int i = 0; i < firstExtractor.getTrackCount(); i++) {
+                    MediaFormat format = firstExtractor.getTrackFormat(i);
+                    String mime = format.getString(MediaFormat.KEY_MIME);
+                    if (mime != null && mime.startsWith("video/")) {
+                        sourceVideoTrack = i;
+                        videoTrackIndex = muxer.addTrack(format);
+                    } else if (mime != null && mime.startsWith("audio/")) {
+                        sourceAudioTrack = i;
+                        audioTrackIndex = muxer.addTrack(format);
                     }
-
-                    for (Uri clipUri : recordedClips) {
-                        new File(clipUri.getPath()).delete();
-                    }
-                    recordedClips.clear();
-                    isMerging = false;
-
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        if (callbacks != null) callbacks.onMergeComplete(finalUri, currentFps);
-                    });
-                } catch (Exception e) {
-                    android.util.Log.e("FFmpeg", "Failed saving merged file", e);
-                    fallbackSaveIndividual(currentFps);
                 }
-            }
+                firstExtractor.release();
 
-            @Override
-            public void onFailure() {
-                android.util.Log.e("FFmpeg", "EpMedia merge failed");
-                fallbackSaveIndividual(currentFps);
-            }
+                muxer.start();
 
-            @Override
-            public void onProgress(float progress) {
-                // no-op
+                long ptsOffsetUs = 0;
+                ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE_BYTES);
+                MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+
+                for (Uri clipUri : recordedClips) {
+                    MediaExtractor extractor = new MediaExtractor();
+                    extractor.setDataSource(context, clipUri, null);
+
+                    long clipMaxPtsUs = 0;
+
+                    for (int i = 0; i < extractor.getTrackCount(); i++) {
+                        MediaFormat format = extractor.getTrackFormat(i);
+                        String mime = format.getString(MediaFormat.KEY_MIME);
+                        boolean isVideo = mime != null && mime.startsWith("video/");
+                        boolean isAudio = mime != null && mime.startsWith("audio/");
+
+                        if (!isVideo && !isAudio) continue;
+
+                        int targetTrack = isVideo ? videoTrackIndex : audioTrackIndex;
+                        if (targetTrack < 0) continue;
+
+                        extractor.selectTrack(i);
+                        extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+
+                        while (true) {
+                            int sampleSize = extractor.readSampleData(buffer, 0);
+                            if (sampleSize < 0) break;
+
+                            long presentationTimeUs = extractor.getSampleTime();
+                            if (presentationTimeUs > clipMaxPtsUs) {
+                                clipMaxPtsUs = presentationTimeUs;
+                            }
+
+                            bufferInfo.offset = 0;
+                            bufferInfo.size = sampleSize;
+                            bufferInfo.presentationTimeUs = ptsOffsetUs + presentationTimeUs;
+                            bufferInfo.flags = extractor.getSampleFlags();
+
+                            muxer.writeSampleData(targetTrack, buffer, bufferInfo);
+                            extractor.advance();
+                        }
+                        extractor.unselectTrack(i);
+                    }
+                    extractor.release();
+                    ptsOffsetUs += clipMaxPtsUs + VIDEO_FRAME_OFFSET_US;
+                }
+
+                muxer.stop();
+                muxer.release();
+
+                for (Uri clipUri : recordedClips) {
+                    new File(clipUri.getPath()).delete();
+                }
+                recordedClips.clear();
+
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, mergedFileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+
+                ContentResolver contentResolver = context.getContentResolver();
+                Uri finalUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+
+                if (finalUri != null) {
+                    try (FileInputStream in = new FileInputStream(mergedFile);
+                         FileChannel inChannel = in.getChannel();
+                         ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(finalUri, "w");
+                         FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                        inChannel.transferTo(0, inChannel.size(), outChannel);
+                    }
+                    mergedFile.delete();
+                }
+
+                isMerging = false;
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (callbacks != null) callbacks.onMergeComplete(finalUri, currentFps);
+                });
+
+            } catch (Exception e) {
+                e.printStackTrace();
+                isMerging = false;
+                fallbackSaveAllClipsIndividually(currentFps);
             }
-        });
+        }).start();
     }
 
-    private void fallbackSaveIndividual(int currentFps) {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            android.widget.Toast.makeText(context, "Merge failed. Saving clips individually.", android.widget.Toast.LENGTH_LONG).show();
-        });
-        
+    private void fallbackSaveAllClipsIndividually(int currentFps) {
         for (Uri clipUri : recordedClips) {
             saveSingleClip(clipUri, currentFps);
         }
-        isMerging = false;
         recordedClips.clear();
-        
         new Handler(Looper.getMainLooper()).post(() -> {
             if (callbacks != null) callbacks.onError("Clips saved individually due to merge failure.");
         });
@@ -305,7 +332,6 @@ public class RecordingController {
         Uri latestUri = null;
         long latestDate = -1;
 
-        // Query Videos
         String[] projection = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED};
         String selection = MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?";
         String[] selectionArgs = {"%ProCameraApp%"};
@@ -327,7 +353,6 @@ public class RecordingController {
             e.printStackTrace();
         }
 
-        // Query Images
         String[] imgProjection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED};
         String imgSelection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
         try (android.database.Cursor cursor = context.getContentResolver().query(
@@ -388,4 +413,3 @@ public class RecordingController {
         void onError(String error);
     }
 }
-

@@ -6,6 +6,7 @@ import android.content.Context;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.RggbChannelVector;
+import android.util.Log;
 import android.util.Pair;
 import android.util.Range;
 
@@ -59,6 +60,12 @@ public class CameraController {
         HIGH_QUALITY
     }
 
+    public enum StabilizationMode {
+        OFF,
+        STEADY,
+        ULTRA
+    }
+
     public static class LensInfo {
         public final LensType type;
         public final String cameraId;
@@ -110,6 +117,9 @@ public class CameraController {
         this.context = context;
         this.lifecycleOwner = lifecycleOwner;
         this.previewView = previewView;
+        if (this.previewView != null) {
+            this.previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
+        }
         this.faceDetectionAnalyzer = faceDetectionAnalyzer;
         this.timeLapseManager = timeLapseManager;
         this.cameraExecutor = cameraExecutor;
@@ -117,6 +127,10 @@ public class CameraController {
     }
 
     public void setBokehProcessor(CinematicBokehProcessor bokehProcessor) {
+        this.bokehProcessor = bokehProcessor;
+    }
+
+    public void setCinematicBokehProcessor(CinematicBokehProcessor bokehProcessor) {
         this.bokehProcessor = bokehProcessor;
     }
 
@@ -339,7 +353,15 @@ public class CameraController {
     }
 
     @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
-    public void startCamera(boolean isFrontCamera, int currentMode, MainActivity.StabilizationMode currentStabMode, 
+    public void startCamera(boolean isFrontCamera, int currentMode, StabilizationMode currentStabMode, 
+                            boolean autoFocus, boolean manualFocusActive, boolean flashOn,
+                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
+                            float focusDistance, int kelvinValue) {
+        startCamera(isFrontCamera, currentMode, false, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
+    }
+
+    @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
+    public void startCamera(boolean isFrontCamera, int currentMode, boolean isPhotoMode, StabilizationMode currentStabMode, 
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
                             int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
                             float focusDistance, int kelvinValue) {
@@ -369,7 +391,7 @@ public class CameraController {
                 VideoCapture.Builder<Recorder> videoCaptureBuilder =
                         new VideoCapture.Builder<>(recorderBuilder.build());
 
-                if (currentStabMode != MainActivity.StabilizationMode.OFF) {
+                if (currentStabMode != StabilizationMode.OFF) {
                     videoCaptureBuilder.setVideoStabilizationEnabled(true);
                 }
 
@@ -427,8 +449,26 @@ public class CameraController {
                 }
 
                 cameraProvider.unbindAll();
-                Camera camera = cameraProvider.bindToLifecycle(
-                        lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis, this.imageCapture);
+                Camera camera;
+                try {
+                    if (isPhotoMode) {
+                        camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner, cameraSelector, preview, this.imageCapture, imageAnalysis);
+                    } else {
+                        camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis);
+                    }
+                } catch (Exception bindEx) {
+                    Log.w("CameraController", "Concurrent 3-stream bind failed, falling back to 2 streams: " + bindEx.getMessage());
+                    cameraProvider.unbindAll();
+                    if (isPhotoMode) {
+                        camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner, cameraSelector, preview, this.imageCapture);
+                    } else {
+                        camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner, cameraSelector, preview, videoCapture);
+                    }
+                }
                 
                 this.cameraControl = camera.getCameraControl();
                 this.cameraInfo = camera.getCameraInfo();
@@ -590,6 +630,18 @@ public class CameraController {
         }
         ImageCapture.OutputFileOptions outputOptions = new ImageCapture.OutputFileOptions.Builder(file).build();
         imageCapture.takePicture(outputOptions, cameraExecutor, callback);
+    }
+
+    public ImageCapture getImageCapture() {
+        return this.imageCapture;
+    }
+
+    public void setZoom(float zoom) {
+        setCurrentZoom(zoom);
+    }
+
+    public void takePhoto(File file, ImageCapture.OnImageSavedCallback callback) {
+        takePicture(file, callback);
     }
 
     public float getCurrentZoom() {
