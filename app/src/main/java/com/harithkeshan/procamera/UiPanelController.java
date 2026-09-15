@@ -29,6 +29,7 @@ public class UiPanelController {
     public interface OnDeepSettingsListener {
         void onCodecChanged(String codec);
         void onBitrateChanged(String bitrate);
+        void onColorDepthChanged(String depth, boolean is10Bit);
         void onFrameLineColorChanged(int color, String name);
         void onLookAroundDimChanged(float dim, String name);
     }
@@ -44,6 +45,7 @@ public class UiPanelController {
 
     private String currentCodec = "H.264 (AVC)";
     private String currentBitrate = "High (50 Mbps)";
+    private String currentColorDepth = "10-bit HDR / Log (1.07B)";
     private String currentFrameColorName = "Neon Green";
     private int currentFrameColor = Color.parseColor("#00FF66");
     private String currentDimName = "25% Cinema Shade";
@@ -158,6 +160,25 @@ public class UiPanelController {
                 (index, option) -> {
                     currentBitrate = option;
                     if (deepSettingsListener != null) deepSettingsListener.onBitrateChanged(currentBitrate);
+                }
+        );
+
+        // 3. Color Bit Depth / Dynamic Range Row
+        String[] depthOptions = new String[]{"8-bit Standard (16.7M)", "10-bit HDR / Log (1.07B)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowColorDepth),
+                dialogView.findViewById(R.id.tvColorDepthVal),
+                dialogView.findViewById(R.id.scrollColorDepth),
+                dialogView.findViewById(R.id.chipGroupColorDepth),
+                depthOptions,
+                null,
+                findOptionIndex(depthOptions, currentColorDepth),
+                (index, option) -> {
+                    currentColorDepth = option;
+                    boolean is10Bit = option.contains("10-bit");
+                    if (deepSettingsListener != null) deepSettingsListener.onColorDepthChanged(currentColorDepth, is10Bit);
                 }
         );
 

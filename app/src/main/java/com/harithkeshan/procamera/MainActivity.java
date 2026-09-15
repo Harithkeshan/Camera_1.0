@@ -209,6 +209,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
 
             @Override
+            public void onColorDepthChanged(String depth, boolean is10Bit) {
+                Toast.makeText(MainActivity.this, "Color: " + depth, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
             public void onFrameLineColorChanged(int color, String name) {
                 if (guidelinesOverlay != null) guidelinesOverlay.setFrameLineColor(color);
                 Toast.makeText(MainActivity.this, "Frame Color: " + name, Toast.LENGTH_SHORT).show();
