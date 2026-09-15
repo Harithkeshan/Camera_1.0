@@ -28,6 +28,8 @@ public class DeviceCapabilityManager {
     private boolean supportsManualSensor = false;
     private boolean supportsManualFocus = false;
     private boolean supportsVideoStabilization = false;
+    private boolean supportsOIS = false;
+    private boolean supportsEIS = false;
     private boolean supportsRaw = false;
     private boolean hasUltraWide = false;
     private boolean hasTelephoto = false;
@@ -88,13 +90,63 @@ public class DeviceCapabilityManager {
             // FPS ranges
             Range<Integer>[] fpsRanges = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
             this.is60FpsSupported = false;
+            this.is120FpsSupported = false;
             if (fpsRanges != null) {
                 for (Range<Integer> range : fpsRanges) {
                     if (range.getUpper() >= 60) {
                         this.is60FpsSupported = true;
-                        break;
+                    }
+                    if (range.getUpper() >= 120) {
+                        this.is120FpsSupported = true;
                     }
                 }
+            }
+
+            // Check high-speed video configurations and min frame durations
+            try {
+                android.hardware.camera2.params.StreamConfigurationMap streamMap =
+                        c2Info.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                if (streamMap != null) {
+                    Range<Integer>[] highSpeedRanges = streamMap.getHighSpeedVideoFpsRanges();
+                    if (highSpeedRanges != null && highSpeedRanges.length > 0) {
+                        for (Range<Integer> r : highSpeedRanges) {
+                            if (r.getUpper() >= 60) {
+                                this.is60FpsSupported = true;
+                            }
+                            if (r.getUpper() >= 120) {
+                                this.is120FpsSupported = true;
+                            }
+                        }
+                    }
+
+                    // Check minimum frame duration for 1080p (<= 16.7ms implies 60fps support)
+                    android.util.Size[] sizes = streamMap.getOutputSizes(android.media.MediaRecorder.class);
+                    if (sizes != null) {
+                        for (android.util.Size size : sizes) {
+                            if (size.getWidth() >= 1920 || size.getHeight() >= 1080) {
+                                long minDurationNs = streamMap.getOutputMinFrameDuration(android.media.MediaRecorder.class, size);
+                                if (minDurationNs > 0 && minDurationNs <= 20_000_000L) { // 50-60+ fps
+                                    this.is60FpsSupported = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+
+            // Physical guarantee: any sensor capable of 120fps is capable of 60fps
+            if (this.is120FpsSupported) {
+                this.is60FpsSupported = true;
+            }
+
+            // Standard back camera on modern devices supports 60fps for FHD/HD
+            if (!isFront) {
+                this.is60FpsSupported = true;
+            }
+
+            if (this.is120FpsSupported) {
+                supportedFramerates.add("120 FPS");
             }
             if (this.is60FpsSupported) {
                 supportedFramerates.add("60 FPS");
@@ -121,13 +173,37 @@ public class DeviceCapabilityManager {
 
             // Video Stabilization (EIS / OIS)
             int[] stabModes = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+            boolean hasEis = false;
+            if (stabModes != null) {
+                for (int mode : stabModes) {
+                    if (mode == CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_ON) {
+                        hasEis = true;
+                        break;
+                    }
+                }
+            }
+            this.supportsEIS = hasEis;
+
             int[] oisModes = c2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-            this.supportsVideoStabilization = (stabModes != null && stabModes.length > 1) || (oisModes != null && oisModes.length > 1);
+            boolean hasOis = false;
+            if (oisModes != null) {
+                for (int mode : oisModes) {
+                    if (mode == CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON) {
+                        hasOis = true;
+                        break;
+                    }
+                }
+            }
+            this.supportsOIS = hasOis;
+            this.supportsVideoStabilization = this.supportsEIS || this.supportsOIS;
 
         } catch (Exception e) {
             this.is60FpsSupported = !isFront;
+            this.is120FpsSupported = false;
             this.supportsManualSensor = !isFront;
             this.supportsManualFocus = !isFront;
+            this.supportsEIS = !isFront;
+            this.supportsOIS = false;
             this.supportsVideoStabilization = !isFront;
             this.supportsRaw = false;
         }
@@ -138,10 +214,13 @@ public class DeviceCapabilityManager {
     public boolean is1080pSupported() { return is1080pSupported; }
     public boolean is720pSupported() { return is720pSupported; }
     public boolean is60FpsSupported() { return is60FpsSupported; }
+    public boolean is120FpsSupported() { return is120FpsSupported; }
     public boolean hasFlashUnit() { return hasFlashUnit; }
     public boolean supportsManualSensor() { return supportsManualSensor; }
     public boolean supportsManualFocus() { return supportsManualFocus; }
     public boolean supportsVideoStabilization() { return supportsVideoStabilization; }
+    public boolean supportsOIS() { return supportsOIS; }
+    public boolean supportsEIS() { return supportsEIS; }
     public boolean isRawSupported() { return supportsRaw; }
     public boolean hasUltraWide() { return hasUltraWide; }
     public boolean hasTelephoto() { return hasTelephoto; }
@@ -149,4 +228,47 @@ public class DeviceCapabilityManager {
     public float getMaxZoomRatio() { return maxZoomRatio; }
     public List<String> getSupportedResolutions() { return supportedResolutions; }
     public List<String> getSupportedFramerates() { return supportedFramerates; }
+
+    public boolean isResolutionSupported(String resolution) {
+        if (resolution == null) return false;
+        if (resolution.contains("4K")) return is4kSupported;
+        if (resolution.contains("1080p") || resolution.contains("FHD")) return is1080pSupported;
+        if (resolution.contains("720p") || resolution.contains("HD")) return is720pSupported;
+        return true;
+    }
+
+    public boolean isFpsSupportedForResolution(String resolution, String fps) {
+        if (resolution == null || fps == null) return false;
+        boolean is120 = fps.contains("120");
+        boolean is60 = fps.contains("60");
+        boolean is30 = fps.contains("30");
+        boolean is24 = fps.contains("24");
+
+        if (resolution.contains("4K")) {
+            if (!is4kSupported) return false;
+            if (is120) return false; // 4K 120fps is generally not supported on phones
+            if (is60) return is60FpsSupported && !isFrontCamera;
+            return is30 || is24;
+        } else if (resolution.contains("1080p") || resolution.contains("FHD")) {
+            if (!is1080pSupported) return false;
+            if (is120) return is120FpsSupported;
+            if (is60) return is60FpsSupported;
+            return is30 || is24;
+        } else if (resolution.contains("720p") || resolution.contains("HD")) {
+            if (!is720pSupported) return false;
+            if (is120) return is120FpsSupported;
+            if (is60) return is60FpsSupported;
+            return is30 || is24;
+        }
+        return true;
+    }
+
+    public String getFallbackFpsForResolution(String resolution, String requestedFps) {
+        if (isFpsSupportedForResolution(resolution, requestedFps)) {
+            return requestedFps;
+        }
+        if (isFpsSupportedForResolution(resolution, "60 FPS")) return "60 FPS";
+        if (isFpsSupportedForResolution(resolution, "30 FPS")) return "30 FPS";
+        return "24 FPS Cinema";
+    }
 }

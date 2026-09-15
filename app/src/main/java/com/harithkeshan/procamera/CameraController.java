@@ -363,7 +363,7 @@ public class CameraController {
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
                             int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
                             float focusDistance, int kelvinValue) {
-        startCamera(isFrontCamera, currentMode, false, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
+        startCamera(isFrontCamera, getQuality(currentMode), getFPS(currentMode), false, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
     }
 
     @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
@@ -371,7 +371,16 @@ public class CameraController {
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
                             int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
                             float focusDistance, int kelvinValue) {
+        startCamera(isFrontCamera, getQuality(currentMode), getFPS(currentMode), isPhotoMode, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
+    }
+
+    @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
+    public void startCamera(boolean isFrontCamera, Quality targetQuality, int targetFps, boolean isPhotoMode, StabilizationMode currentStabMode, 
+                            boolean autoFocus, boolean manualFocusActive, boolean flashOn,
+                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
+                            float focusDistance, int kelvinValue) {
         this.isFrontCamera = isFrontCamera;
+        this.currentStabilizationMode = currentStabMode;
         
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(context);
         cameraProviderFuture.addListener(() -> {
@@ -386,12 +395,25 @@ public class CameraController {
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
                 applyCamera2Options(previewExtender);
 
+                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                    try {
+                        previewExtender.setCaptureRequestOption(
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                        );
+                        previewExtender.setCaptureRequestOption(
+                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                        );
+                    } catch (Exception ignored) {}
+                }
+
                 Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
                 // ── Video Capture Setup ──
-                int fps = getFPS(currentMode);
-                Quality baseQuality = isFrontCamera ? Quality.FHD : getQuality(currentMode);
+                int fps = targetFps > 0 ? targetFps : 30;
+                Quality baseQuality = isFrontCamera ? Quality.FHD : (targetQuality != null ? targetQuality : Quality.FHD);
                 QualitySelector qualitySelector = QualitySelector.from(baseQuality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD));
 
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
@@ -410,6 +432,19 @@ public class CameraController {
                 Camera2Interop.Extender<VideoCapture<Recorder>> videoExtender =
                         new Camera2Interop.Extender<>(videoCaptureBuilder);
                 applyCamera2Options(videoExtender);
+
+                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                    try {
+                        videoExtender.setCaptureRequestOption(
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                        );
+                        videoExtender.setCaptureRequestOption(
+                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                        );
+                    } catch (Exception ignored) {}
+                }
 
                 if (!isFrontCamera) {
                     try {
@@ -532,6 +567,8 @@ public class CameraController {
                     cameraControl.setZoomRatio(internalZoom);
                 } catch (Exception ignored) {}
 
+                setHdrMode(currentHdrMode);
+
                 capabilityManager.updateCapabilities(this.cameraInfo, isFrontCamera, hasUltraWide(), hasLens(LensType.TELEPHOTO));
                 if (callbacks != null) {
                     callbacks.onCapabilitiesUpdated(capabilityManager);
@@ -571,6 +608,41 @@ public class CameraController {
 
     public NoiseReductionMode getNoiseReductionMode() {
         return this.noiseReductionMode;
+    }
+
+    private StabilizationMode currentStabilizationMode = StabilizationMode.OFF;
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void setStabilizationMode(StabilizationMode mode) {
+        this.currentStabilizationMode = mode;
+        if (cameraControl != null && !isFrontCamera) {
+            Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+            if (mode == StabilizationMode.OFF) {
+                builder.setCaptureRequestOption(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                );
+                builder.setCaptureRequestOption(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                );
+            } else {
+                builder.setCaptureRequestOption(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                );
+                builder.setCaptureRequestOption(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                );
+            }
+            camera2CameraControl.addCaptureRequestOptions(builder.build());
+        }
+    }
+
+    public StabilizationMode getStabilizationMode() {
+        return this.currentStabilizationMode;
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -694,6 +766,33 @@ public class CameraController {
                     .build();
             camera2Control.addCaptureRequestOptions(options);
         } catch (Exception ignored) {}
+    }
+
+    private String currentHdrMode = "Auto HDR";
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void setHdrMode(String hdrMode) {
+        this.currentHdrMode = hdrMode;
+        if (cameraControl == null) return;
+        try {
+            Camera2CameraControl camera2Control = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+            if ("HDR ON".equalsIgnoreCase(hdrMode) || "Auto HDR".equalsIgnoreCase(hdrMode)) {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE);
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_HDR);
+            } else {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED);
+            }
+            camera2Control.addCaptureRequestOptions(builder.build());
+            Log.d("CameraController", "Applied HDR Mode: " + hdrMode);
+        } catch (Exception e) {
+            Log.e("CameraController", "Error setting HDR mode", e);
+        }
+    }
+
+    public String getHdrMode() {
+        return currentHdrMode;
     }
 
     public void takePicture(File file, ImageCapture.OnImageSavedCallback callback) {

@@ -81,6 +81,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private String currentPhotoFormat = "JPEG";
     private String currentPhotoRatio = "4:3";
     private String currentVolumeKeyAction = "Shutter / Record";
+    private CameraController.StabilizationMode currentStabilizationMode = CameraController.StabilizationMode.STEADY;
     private int secondsElapsed = 0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private Runnable timerRunnable;
@@ -100,6 +101,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private FaceDetectionAnalyzer faceDetectionAnalyzer;
     private CinematicBokehProcessor cinematicBokehProcessor;
     private TimeLapseManager timeLapseManager;
+    private AudioDeviceManager audioDeviceManager;
     private ExecutorService cameraExecutor;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
@@ -262,9 +264,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         });
 
+        audioDeviceManager = new AudioDeviceManager(this);
+        audioDeviceManager.setOnAudioDeviceChangeListener(() -> {
+            runOnUiThread(() -> {
+                if (qMenuController != null) {
+                    qMenuController.updateMode(currentAppMode);
+                }
+            });
+        });
+
         qMenuController = new QMenuController(this, qmenuView, (mode, settingId, newValue) -> {
             applyQMenuSetting(settingId, newValue);
         });
+        qMenuController.setAudioDeviceManager(audioDeviceManager);
 
         sensorController = new SensorController(this, guidelinesOverlay);
 
@@ -279,6 +291,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     ? GuidelinesOverlayView.FrameLineRatio.RATIO_4_3
                     : GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
             guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
+            guidelinesOverlay.setShowStraighten(true);
+            guidelinesOverlay.setShowCenterMark(false);
             if (uiPanelController != null) {
                 guidelinesOverlay.setFrameLineColor(uiPanelController.getCurrentFrameColor());
                 guidelinesOverlay.setOuterDimOpacity(uiPanelController.getCurrentDim());
@@ -434,6 +448,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
 
         // Update Shutter button icon and Top Quick Chip per mode
+        if (recordingController != null) {
+            recordingController.setSlowMotion(mode == QMenuController.Mode.SLO_MO);
+        }
+
         if (mode == QMenuController.Mode.PHOTO) {
             btnRecord.setImageResource(R.drawable.ic_shutter_photo);
             updatePhotoHudChip();
@@ -442,7 +460,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             chipResFps.setText("4K 24");
         } else if (mode == QMenuController.Mode.SLO_MO) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            chipResFps.setText("FHD 120");
+            currentFps = 120;
+            chipResFps.setText(currentResolution + " 120fps (4x)");
         } else if (mode == QMenuController.Mode.TIMELAPSE) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText("4K 1s");
@@ -471,6 +490,40 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "res":
+                currentResolution = newValue;
+                if (cameraController != null && cameraController.getCapabilityManager() != null) {
+                    DeviceCapabilityManager caps = cameraController.getCapabilityManager();
+                    if (!caps.isFpsSupportedForResolution(currentResolution, currentFps + " FPS")) {
+                        String fallback = caps.getFallbackFpsForResolution(currentResolution, currentFps + " FPS");
+                        if (fallback.contains("60")) currentFps = 60;
+                        else if (fallback.contains("30")) currentFps = 30;
+                        else if (fallback.contains("24")) currentFps = 24;
+                        else if (fallback.contains("120")) currentFps = 120;
+                    }
+                }
+                if (qMenuController != null) {
+                    qMenuController.setSelectedResolution(currentResolution);
+                }
+                chipResFps.setText(currentResolution + " " + currentFps);
+                startCameraSource();
+                break;
+            case "fps":
+                if (newValue.contains("120")) currentFps = 120;
+                else if (newValue.contains("60")) currentFps = 60;
+                else if (newValue.contains("24")) currentFps = 24;
+                else currentFps = 30;
+                chipResFps.setText(currentResolution + " " + currentFps);
+                startCameraSource();
+                break;
+            case "speed":
+                if (currentAppMode == QMenuController.Mode.SLO_MO) {
+                    if (newValue.contains("240")) currentFps = 240;
+                    else if (newValue.contains("120")) currentFps = 120;
+                    else currentFps = 60;
+                    chipResFps.setText(currentResolution + " " + currentFps + "fps");
+                    startCameraSource();
+                }
+                break;
             case "res_fps":
                 currentResolution = newValue;
                 chipResFps.setText(newValue);
@@ -505,12 +558,38 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else if (newValue.contains("Phi Grid")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.PHI_GRID);
                     else if (newValue.contains("Fibonacci")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL);
                     else if (newValue.contains("Golden Triangle")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE);
-                    else if (newValue.contains("Horizon Leveler")) guidelinesOverlay.setShowStraighten(true);
-                    else if (newValue.contains("Center Mark")) guidelinesOverlay.setShowCenterMark(true);
                     else {
                         guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
-                        guidelinesOverlay.setShowStraighten(false);
-                        guidelinesOverlay.setShowCenterMark(false);
+                    }
+                }
+                break;
+            case "level":
+                if (guidelinesOverlay != null) {
+                    boolean enableLevel = newValue.contains("ON") || newValue.contains("Leveler");
+                    guidelinesOverlay.setShowStraighten(enableLevel);
+                }
+                break;
+            case "center_mark":
+                if (guidelinesOverlay != null) {
+                    boolean enableCenter = newValue.contains("ON") || newValue.contains("Center");
+                    guidelinesOverlay.setShowCenterMark(enableCenter);
+                }
+                break;
+            case "audio":
+                if (audioDeviceManager != null && recordingController != null) {
+                    if (newValue.contains("Mute")) {
+                        audioDeviceManager.setAudioMode(AudioDeviceManager.AudioInputMode.MUTE);
+                        recordingController.setMuted(true);
+                        Toast.makeText(this, "Audio Muted (Silent Video)", Toast.LENGTH_SHORT).show();
+                    } else if (newValue.contains("External") || newValue.contains("BT")) {
+                        audioDeviceManager.setAudioMode(AudioDeviceManager.AudioInputMode.EXTERNAL_BT);
+                        recordingController.setMuted(false);
+                        String desc = audioDeviceManager.getConnectedMicDescription();
+                        Toast.makeText(this, "Audio Input: " + desc, Toast.LENGTH_SHORT).show();
+                    } else {
+                        audioDeviceManager.setAudioMode(AudioDeviceManager.AudioInputMode.INTERNAL);
+                        recordingController.setMuted(false);
+                        Toast.makeText(this, "Audio Input: Stereo Internal", Toast.LENGTH_SHORT).show();
                     }
                 }
                 break;
@@ -558,6 +637,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     }
                 }
                 break;
+            case "hdr":
+                if (cameraController != null) {
+                    cameraController.setHdrMode(newValue);
+                }
+                break;
             case "torch":
                 if (cameraController != null) {
                     boolean enableTorch = newValue.contains("ON") || newValue.contains("Boost");
@@ -584,6 +668,16 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                         faceDetectionAnalyzer.setTrackingEnabled(true);
                         faceOverlay.setVisibility(View.VISIBLE);
                     }
+                }
+                break;
+            case "ois":
+                if (newValue.contains("OFF")) {
+                    currentStabilizationMode = CameraController.StabilizationMode.OFF;
+                } else {
+                    currentStabilizationMode = CameraController.StabilizationMode.STEADY;
+                }
+                if (cameraController != null) {
+                    cameraController.setStabilizationMode(currentStabilizationMode);
                 }
                 break;
         }
@@ -724,9 +818,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void startCameraSource() {
-        int qualityMode = 1; // 1080p
-        if (currentResolution.contains("4K")) qualityMode = 0;
-        else if (currentResolution.contains("720")) qualityMode = 4;
+        androidx.camera.video.Quality quality = androidx.camera.video.Quality.FHD;
+        if (currentResolution.contains("4K")) quality = androidx.camera.video.Quality.UHD;
+        else if (currentResolution.contains("720")) quality = androidx.camera.video.Quality.HD;
 
         cameraController = new CameraController(this, this, previewView, faceDetectionAnalyzer, timeLapseManager, cameraExecutor, new CameraController.Callbacks() {
             @Override
@@ -741,6 +835,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             public void onCapabilitiesUpdated(DeviceCapabilityManager capabilities) {
                 runOnUiThread(() -> {
                     if (qMenuController != null) {
+                        qMenuController.setSelectedResolution(currentResolution);
                         qMenuController.setCapabilityManager(capabilities);
                     }
 
@@ -773,7 +868,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
         }
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);
-        cameraController.startCamera(isFrontCamera, qualityMode, isPhotoMode, CameraController.StabilizationMode.STEADY, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
+        cameraController.startCamera(isFrontCamera, quality, currentFps, isPhotoMode, currentStabilizationMode, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
     }
 
     @Override
@@ -954,6 +1049,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (audioDeviceManager != null) audioDeviceManager.release();
         if (cameraExecutor != null) cameraExecutor.shutdown();
     }
 }

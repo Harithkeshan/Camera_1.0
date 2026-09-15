@@ -60,11 +60,29 @@ public class RecordingController {
     private final List<Uri> recordedClips = new ArrayList<>();
     private boolean isMerging = false;
     private boolean isPaused = false;
+    private boolean isSlowMotion = false;
+    private boolean isMuted = false;
 
     public RecordingController(Context context, Callbacks callbacks) {
         this.context = context;
         this.callbacks = callbacks;
         this.timerHandler = new Handler(Looper.getMainLooper());
+    }
+
+    public void setSlowMotion(boolean slowMotion) {
+        this.isSlowMotion = slowMotion;
+    }
+
+    public boolean isSlowMotion() {
+        return isSlowMotion;
+    }
+
+    public void setMuted(boolean muted) {
+        this.isMuted = muted;
+    }
+
+    public boolean isMuted() {
+        return isMuted;
     }
 
     public void setVideoCapture(VideoCapture<Recorder> videoCapture) {
@@ -90,6 +108,7 @@ public class RecordingController {
     // Tracks if this was the "final" stop (not a camera-switch stop)
     private boolean isFinalStop = false;
     private int pendingFps = 0;
+    private File currentOutputFile = null;
 
     public void startRecording() {
         if (videoCapture == null) return;
@@ -98,40 +117,54 @@ public class RecordingController {
 
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         String fileName = "clip_" + recordedClips.size() + "_" + timestamp + ".mp4";
-        File tempFile = new File(context.getExternalFilesDir(null), fileName);
-        FileOutputOptions fileOutputOptions = new FileOutputOptions.Builder(tempFile).build();
+        currentOutputFile = new File(context.getExternalFilesDir(null), fileName);
+        FileOutputOptions outputOptions = new FileOutputOptions.Builder(currentOutputFile).build();
 
-        if (ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        boolean hasAudioPermission = ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
 
-        recording = videoCapture.getOutput()
-                .prepareRecording(context, fileOutputOptions)
-                .withAudioEnabled()
-                .start(ContextCompat.getMainExecutor(context), videoRecordEvent -> {
-                    if (videoRecordEvent instanceof VideoRecordEvent.Start) {
-                        if (callbacks != null) callbacks.onRecordingStarted();
-                    } else if (videoRecordEvent instanceof VideoRecordEvent.Pause) {
-                        isPaused = true;
-                    } else if (videoRecordEvent instanceof VideoRecordEvent.Resume) {
-                        isPaused = false;
-                    } else if (videoRecordEvent instanceof VideoRecordEvent.Finalize) {
-                        VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) videoRecordEvent;
-                        if (!finalizeEvent.hasError()) {
-                            recordedClips.add(Uri.fromFile(tempFile));
-                            android.util.Log.d("RecordingController", "Clip finalized. Total clips: " + recordedClips.size() + ", isFinalStop: " + isFinalStop);
-                        }
-                        recording = null;
-                        isPaused = false;
+        try {
+            if (hasAudioPermission && !isSlowMotion && !isMuted) {
+                recording = videoCapture.getOutput()
+                        .prepareRecording(context, outputOptions)
+                        .withAudioEnabled()
+                        .start(ContextCompat.getMainExecutor(context), this::handleVideoRecordEvent);
+            } else {
+                recording = videoCapture.getOutput()
+                        .prepareRecording(context, outputOptions)
+                        .start(ContextCompat.getMainExecutor(context), this::handleVideoRecordEvent);
+            }
+        } catch (Exception e) {
+            if (callbacks != null) callbacks.onError("Recording start failed: " + e.getMessage());
+        }
+    }
 
-                        if (isFinalStop) {
-                            android.util.Log.d("RecordingController", "Final stop. Clips to process: " + recordedClips.size());
-                            if (recordedClips.size() == 1) {
-                                saveSingleClip(recordedClips.get(0), pendingFps);
-                            } else if (recordedClips.size() > 1) {
-                                mergeClips(pendingFps);
-                            }
-                        }
-                    }
-                });
+    private void handleVideoRecordEvent(VideoRecordEvent videoRecordEvent) {
+        if (videoRecordEvent instanceof VideoRecordEvent.Start) {
+            if (callbacks != null) callbacks.onRecordingStarted();
+        } else if (videoRecordEvent instanceof VideoRecordEvent.Pause) {
+            isPaused = true;
+        } else if (videoRecordEvent instanceof VideoRecordEvent.Resume) {
+            isPaused = false;
+        } else if (videoRecordEvent instanceof VideoRecordEvent.Finalize) {
+            VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) videoRecordEvent;
+            if (!finalizeEvent.hasError()) {
+                if (currentOutputFile != null) {
+                    recordedClips.add(Uri.fromFile(currentOutputFile));
+                }
+                android.util.Log.d("RecordingController", "Clip finalized. Total clips: " + recordedClips.size() + ", isFinalStop: " + isFinalStop);
+            }
+            recording = null;
+            isPaused = false;
+
+            if (isFinalStop) {
+                android.util.Log.d("RecordingController", "Final stop. Clips to process: " + recordedClips.size());
+                if (recordedClips.size() == 1) {
+                    saveSingleClip(recordedClips.get(0), pendingFps);
+                } else if (recordedClips.size() > 1) {
+                    mergeClips(pendingFps);
+                }
+            }
+        }
     }
 
     public void pauseRecording() {
@@ -168,21 +201,71 @@ public class RecordingController {
         new Thread(() -> {
             try {
                 String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String prefix = isSlowMotion ? "SLOMO_" : "VID_";
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + timestamp + ".mp4");
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, prefix + timestamp + ".mp4");
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
                 
                 ContentResolver contentResolver = context.getContentResolver();
                 Uri newUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
                 if (newUri != null) {
-                    try (FileInputStream in = new FileInputStream(clipUri.getPath());
-                         FileChannel inChannel = in.getChannel();
-                         ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
-                         FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
-                        inChannel.transferTo(0, inChannel.size(), outChannel);
+                    if (isSlowMotion && currentFps > 30) {
+                        File tempRemuxed = new File(context.getExternalFilesDir(null), "slomo_" + timestamp + ".mp4");
+                        MediaMuxer muxer = new MediaMuxer(tempRemuxed.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                        MediaExtractor extractor = new MediaExtractor();
+                        extractor.setDataSource(context, clipUri, null);
+                        
+                        int videoTrackIndex = -1;
+                        for (int i = 0; i < extractor.getTrackCount(); i++) {
+                            MediaFormat format = extractor.getTrackFormat(i);
+                            String mime = format.getString(MediaFormat.KEY_MIME);
+                            if (mime != null && mime.startsWith("video/")) {
+                                extractor.selectTrack(i);
+                                videoTrackIndex = muxer.addTrack(format);
+                                break;
+                            }
+                        }
+                        
+                        if (videoTrackIndex >= 0) {
+                            muxer.start();
+                            ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE_BYTES);
+                            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+                            double stretchFactor = (double) currentFps / 30.0;
+                            
+                            while (true) {
+                                int sampleSize = extractor.readSampleData(buffer, 0);
+                                if (sampleSize < 0) break;
+                                
+                                bufferInfo.offset = 0;
+                                bufferInfo.size = sampleSize;
+                                bufferInfo.presentationTimeUs = (long) (extractor.getSampleTime() * stretchFactor);
+                                bufferInfo.flags = extractor.getSampleFlags();
+                                muxer.writeSampleData(videoTrackIndex, buffer, bufferInfo);
+                                extractor.advance();
+                            }
+                            muxer.stop();
+                            muxer.release();
+                        }
+                        extractor.release();
+                        
+                        try (FileInputStream in = new FileInputStream(tempRemuxed);
+                             FileChannel inChannel = in.getChannel();
+                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
+                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                            inChannel.transferTo(0, inChannel.size(), outChannel);
+                        }
+                        tempRemuxed.delete();
+                        new File(clipUri.getPath()).delete();
+                    } else {
+                        try (FileInputStream in = new FileInputStream(clipUri.getPath());
+                             FileChannel inChannel = in.getChannel();
+                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
+                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                            inChannel.transferTo(0, inChannel.size(), outChannel);
+                        }
+                        new File(clipUri.getPath()).delete();
                     }
-                    new File(clipUri.getPath()).delete();
                 }
                 recordedClips.clear();
                 
@@ -261,13 +344,17 @@ public class RecordingController {
                             if (sampleSize < 0) break;
 
                             long presentationTimeUs = extractor.getSampleTime();
-                            if (presentationTimeUs > clipMaxPtsUs) {
-                                clipMaxPtsUs = presentationTimeUs;
+                            long finalPts = presentationTimeUs;
+                            if (isSlowMotion && currentFps > 30) {
+                                finalPts = (long) (presentationTimeUs * ((double) currentFps / 30.0));
+                            }
+                            if (finalPts > clipMaxPtsUs) {
+                                clipMaxPtsUs = finalPts;
                             }
 
                             bufferInfo.offset = 0;
                             bufferInfo.size = sampleSize;
-                            bufferInfo.presentationTimeUs = ptsOffsetUs + presentationTimeUs;
+                            bufferInfo.presentationTimeUs = ptsOffsetUs + finalPts;
                             bufferInfo.flags = extractor.getSampleFlags();
 
                             muxer.writeSampleData(targetTrack, buffer, bufferInfo);

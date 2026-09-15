@@ -93,24 +93,28 @@ public class QMenuController {
         photoTiles.add(new TileConfig("timer", "Self Timer", R.drawable.ic_timer_stopwatch, "OFF", List.of("OFF", "3s", "5s", "10s")));
         photoTiles.add(new TileConfig("flash", "Flash", R.drawable.ic_flash_auto, "Auto", List.of("Auto", "Flash ON", "Flash OFF", "Always ON")));
         photoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Mono Noir")));
-        photoTiles.add(new TileConfig("hdr", "HDR", R.drawable.ic_resolution_4k, "Auto HDR", List.of("Auto HDR", "HDR ON", "HDR OFF")));
+        photoTiles.add(new TileConfig("hdr", "HDR", R.drawable.ic_hdr, "Auto HDR", List.of("Auto HDR", "HDR ON", "HDR OFF")));
         // Page 2
-        photoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Horizon Leveler", "Center Mark")));
+        photoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "OFF")));
+        photoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
+        photoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
         modeConfigurations.put(Mode.PHOTO, photoTiles);
 
         // 2. VIDEO MODE
         List<TileConfig> videoTiles = new ArrayList<>();
         // Page 1
-        videoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "720p HD", "4K Open-Gate")));
+        videoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "720p HD")));
         videoTiles.add(new TileConfig("fps", "Frame Rate", R.drawable.ic_fps_gauge, "60 FPS", List.of("60 FPS", "30 FPS", "24 FPS Cinema")));
-        videoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "9:16 Reel", "4:3 Full", "OFF")));
+        videoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full", "1:1 Square")));
         videoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "Standard EIS", "OFF")));
         videoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir")));
         videoTiles.add(new TileConfig("torch", "Torch", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         // Page 2
         videoTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
-        videoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Horizon Leveler", "Center Mark")));
+        videoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        videoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
+        videoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
         modeConfigurations.put(Mode.VIDEO, videoTiles);
 
@@ -120,11 +124,13 @@ public class QMenuController {
         proTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 60fps", List.of("4K 60fps", "4K 30fps", "4K 24fps", "1080p 60fps", "1080p 24fps")));
         proTiles.add(new TileConfig("peaking", "Focus Peaking", R.drawable.ic_focus_peaking, "OFF", List.of("OFF", "Peaking Green", "Peaking Red", "Peaking Cyan")));
         proTiles.add(new TileConfig("zebra", "Zebra Stripe", R.drawable.ic_zebra_stripes, "OFF", List.of("OFF", "70% Skin", "100% Highlight")));
-        proTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "2.39:1 Cinema", List.of("2.39:1 Cinema", "16:9 Cinema", "4:3 Open-Gate", "OFF")));
+        proTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Cinema", "4:3 Full", "1:1 Square")));
         proTiles.add(new TileConfig("lut", "Color Profile", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Cine-Log", "Mono Noir")));
-        proTiles.add(new TileConfig("audio", "Audio Input", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT Mic")));
+        proTiles.add(new TileConfig("audio", "Audio Input", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
         // Page 2
-        proTiles.add(new TileConfig("grid", "Grid & Level", R.drawable.ic_grid_guidelines, "Horizon Level", List.of("OFF", "Horizon Leveler", "Rule of 3rds", "Phi Grid", "Fibonacci", "Center Mark")));
+        proTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        proTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
+        proTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         proTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "OFF (Tripod)")));
         modeConfigurations.put(Mode.PRO, proTiles);
@@ -134,35 +140,41 @@ public class QMenuController {
         // Page 1
         cinemaTiles.add(new TileConfig("aperture", "Aperture Iris", R.drawable.ic_aperture_iris, "f/1.4 Blur", List.of("f/1.4 (Max Blur)", "f/2.0", "f/2.8", "f/4.0", "OFF (Sharp)")));
         cinemaTiles.add(new TileConfig("lut", "3D Film LUT", R.drawable.ic_film_lut, "Kodak 2383", List.of("Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir", "Natural")));
-        cinemaTiles.add(new TileConfig("guide", "Cinema Frame", R.drawable.ic_frame_guide, "2.39:1", List.of("2.39:1 Anamorphic", "16:9 Cinema", "OFF")));
+        cinemaTiles.add(new TileConfig("guide", "Cinema Frame", R.drawable.ic_frame_guide, "2.39:1", List.of("2.39:1 Anamorphic", "16:9 Cinema", "4:3 Full")));
         cinemaTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 24fps", List.of("4K 24fps (Cinema)", "4K 30fps", "1080p 24fps", "1080p 60fps")));
         cinemaTiles.add(new TileConfig("face_af", "Eye-AF Track", R.drawable.ic_face_eye_af, "Eye-AF Lock", List.of("Eye-AF Lock", "Center Point", "OFF")));
         cinemaTiles.add(new TileConfig("torch", "Soft Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Soft Light ON")));
         // Page 2
-        cinemaTiles.add(new TileConfig("grid", "Grid / Level", R.drawable.ic_grid_guidelines, "Golden Ratio", List.of("OFF", "Phi Grid", "Rule of 3rds", "Fibonacci", "Horizon Leveler")));
+        cinemaTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
+        cinemaTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Phi Grid", List.of("Phi Grid", "Rule of 3rds", "Fibonacci", "OFF")));
+        cinemaTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
+        cinemaTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "OFF")));
         modeConfigurations.put(Mode.CINEMA, cinemaTiles);
 
         // 5. SLO-MO MODE
         List<TileConfig> slomoTiles = new ArrayList<>();
-        slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS 4x", List.of("120 FPS (4x)", "240 FPS (8x)")));
+        slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS 4x", List.of("60 FPS (2x)", "120 FPS (4x)", "240 FPS (8x)")));
         slomoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "1080p FHD", List.of("1080p FHD", "720p HD")));
         slomoTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "Torch ON", List.of("Torch ON (Boost)", "OFF")));
         slomoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Action OIS", List.of("Action OIS", "OFF")));
-        slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9", "9:16 Reel", "OFF")));
-        slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Center Mark", "OFF")));
+        slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
+        slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "OFF")));
+        slomoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
+        slomoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         modeConfigurations.put(Mode.SLO_MO, slomoTiles);
 
         // 6. TIMELAPSE MODE
         List<TileConfig> lapseTiles = new ArrayList<>();
         lapseTiles.add(new TileConfig("speed", "Speed Mode", R.drawable.ic_timelapse_clock, "Normal", List.of("Normal (Walking)", "Fast (Clouds)", "Slow (Sunset)", "Custom...")));
         lapseTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "4K Open-Gate")));
-        lapseTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9", "9:16 Reel", "4:3 Full", "OFF")));
+        lapseTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
         lapseTiles.add(new TileConfig("ae_smooth", "AE Smooth", R.drawable.ic_fps_gauge, "Anti-Flicker", List.of("Anti-Flicker ON", "AE Fixed Lock", "Auto")));
         lapseTiles.add(new TileConfig("duration", "Clip Length", R.drawable.ic_timer_stopwatch, "Unlimited", List.of("Unlimited", "10s Clip", "30s Clip", "60s Clip")));
-        lapseTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Leveler ON", List.of("Leveler ON (Tripod)", "OFF")));
+        lapseTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         // Page 2
         lapseTiles.add(new TileConfig("grid", "Grid Guides", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        lapseTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         lapseTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         modeConfigurations.put(Mode.TIMELAPSE, lapseTiles);
     }
@@ -183,10 +195,47 @@ public class QMenuController {
     }
 
     private DeviceCapabilityManager capabilityManager;
+    private AudioDeviceManager audioDeviceManager;
+    private String selectedResolution = "4K UHD";
+
+    public void setAudioDeviceManager(AudioDeviceManager audioDeviceManager) {
+        this.audioDeviceManager = audioDeviceManager;
+        updateMode(this.currentMode);
+    }
 
     public void setCapabilityManager(DeviceCapabilityManager capabilityManager) {
         this.capabilityManager = capabilityManager;
         updateMode(this.currentMode);
+    }
+
+    public void setSelectedResolution(String res) {
+        this.selectedResolution = res;
+        setTileValue(this.currentMode, "res", res);
+        updateMode(this.currentMode);
+    }
+
+    public void setTileValue(Mode mode, String settingId, String newValue) {
+        List<TileConfig> list = modeConfigurations.get(mode);
+        if (list != null) {
+            for (TileConfig tc : list) {
+                if (tc.id.equals(settingId)) {
+                    tc.currentValue = newValue;
+                    break;
+                }
+            }
+        }
+    }
+
+    public TileConfig getTile(Mode mode, String settingId) {
+        List<TileConfig> list = modeConfigurations.get(mode);
+        if (list != null) {
+            for (TileConfig tc : list) {
+                if (tc.id.equals(settingId)) {
+                    return tc;
+                }
+            }
+        }
+        return null;
     }
 
     private TileConfig adaptTileForCapabilities(TileConfig original) {
@@ -194,37 +243,58 @@ public class QMenuController {
 
         switch (original.id) {
             case "res": {
-                List<String> validRes = new ArrayList<>();
-                if (capabilityManager.is4kSupported()) validRes.add("4K UHD");
-                if (capabilityManager.is1080pSupported()) validRes.add("1080p FHD");
-                if (capabilityManager.is720pSupported()) validRes.add("720p HD");
-                if (validRes.isEmpty()) validRes.add("1080p FHD");
-
-                String currentVal = validRes.contains(original.currentValue) ? original.currentValue : validRes.get(0);
-                return new TileConfig(original.id, original.label, original.iconRes, currentVal, validRes);
+                List<String> resOptions = new ArrayList<>();
+                List<String> rawRes = List.of("4K UHD", "1080p FHD", "720p HD");
+                String currentVal = original.currentValue;
+                for (String r : rawRes) {
+                    if (capabilityManager.isResolutionSupported(r)) {
+                        resOptions.add(r);
+                    } else {
+                        resOptions.add(r + " [Unsupported]");
+                    }
+                }
+                if (!capabilityManager.isResolutionSupported(currentVal)) {
+                    if (capabilityManager.is1080pSupported()) currentVal = "1080p FHD";
+                    else if (capabilityManager.is720pSupported()) currentVal = "720p HD";
+                }
+                original.currentValue = currentVal;
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, resOptions);
             }
             case "fps": {
-                List<String> validFps = new ArrayList<>();
-                if (capabilityManager.is60FpsSupported()) validFps.add("60 FPS");
-                validFps.add("30 FPS");
-                validFps.add("24 FPS Cinema");
-
-                String currentVal = validFps.contains(original.currentValue) ? original.currentValue : validFps.get(0);
-                return new TileConfig(original.id, original.label, original.iconRes, currentVal, validFps);
+                List<String> fpsOptions = new ArrayList<>();
+                List<String> rawFps = List.of("120 FPS", "60 FPS", "30 FPS", "24 FPS Cinema");
+                for (String f : rawFps) {
+                    if (capabilityManager.isFpsSupportedForResolution(selectedResolution, f)) {
+                        fpsOptions.add(f);
+                    } else {
+                        fpsOptions.add(f + " [Unsupported]");
+                    }
+                }
+                String currentVal = capabilityManager.getFallbackFpsForResolution(selectedResolution, original.currentValue);
+                original.currentValue = currentVal;
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, fpsOptions);
             }
             case "res_fps": {
                 List<String> validCombinations = new ArrayList<>();
                 if (capabilityManager.is4kSupported()) {
                     if (capabilityManager.is60FpsSupported()) validCombinations.add("4K 60fps");
+                    else validCombinations.add("4K 60fps [Unsupported]");
                     validCombinations.add("4K 30fps");
                     validCombinations.add("4K 24fps");
+                } else {
+                    validCombinations.add("4K 60fps [Unsupported]");
+                    validCombinations.add("4K 30fps [Unsupported]");
+                    validCombinations.add("4K 24fps [Unsupported]");
                 }
                 if (capabilityManager.is60FpsSupported()) validCombinations.add("1080p 60fps");
+                else validCombinations.add("1080p 60fps [Unsupported]");
                 validCombinations.add("1080p 30fps");
                 validCombinations.add("1080p 24fps");
-                if (validCombinations.isEmpty()) validCombinations.add("1080p 30fps");
 
-                String currentVal = validCombinations.contains(original.currentValue) ? original.currentValue : validCombinations.get(0);
+                String currentVal = original.currentValue;
+                if (currentVal.contains("[Unsupported]") || !capabilityManager.isResolutionSupported(currentVal)) {
+                    currentVal = "1080p 30fps";
+                }
                 return new TileConfig(original.id, original.label, original.iconRes, currentVal, validCombinations);
             }
             case "flash":
@@ -237,6 +307,29 @@ public class QMenuController {
             case "ois": {
                 if (!capabilityManager.supportsVideoStabilization()) {
                     return new TileConfig(original.id, original.label, original.iconRes, "OFF (No EIS)", List.of("OFF (No Hardware EIS)"));
+                }
+                if (!capabilityManager.supportsOIS() && capabilityManager.supportsEIS()) {
+                    List<String> eisOptions = new ArrayList<>();
+                    for (String opt : original.options) {
+                        if (opt.contains("OIS Active")) {
+                            if (!eisOptions.contains("Standard EIS")) eisOptions.add("Standard EIS");
+                        } else if (opt.contains("OIS")) {
+                            eisOptions.add(opt.replace("OIS", "EIS"));
+                        } else {
+                            if (!eisOptions.contains(opt)) eisOptions.add(opt);
+                        }
+                    }
+                    String currentVal = original.currentValue;
+                    if (currentVal.contains("OIS Active")) {
+                        currentVal = "Standard EIS";
+                    } else if (currentVal.contains("OIS")) {
+                        currentVal = currentVal.replace("OIS", "EIS");
+                    }
+                    if (!eisOptions.contains(currentVal)) {
+                        currentVal = eisOptions.get(0);
+                    }
+                    original.currentValue = currentVal;
+                    return new TileConfig(original.id, original.label, original.iconRes, currentVal, eisOptions);
                 }
                 return original;
             }
@@ -253,12 +346,27 @@ public class QMenuController {
                 }
                 return original;
             }
+            case "audio": {
+                if (audioDeviceManager != null && audioDeviceManager.isExternalMicConnected()) {
+                    String extDesc = audioDeviceManager.getConnectedMicDescription();
+                    List<String> audioOptions = List.of("Stereo Internal", "External / BT (" + extDesc + ")", "Mute");
+                    String curVal = original.currentValue;
+                    if (curVal.contains("External") || curVal.contains("BT")) {
+                        curVal = "External / BT (" + extDesc + ")";
+                    }
+                    original.currentValue = curVal;
+                    return new TileConfig(original.id, original.label, original.iconRes, curVal, audioOptions);
+                }
+                return original;
+            }
             default:
                 return original;
         }
     }
 
     public void updateMode(Mode newMode) {
+        boolean isSameMode = (this.currentMode == newMode);
+        int currentPage = (viewPager != null && isSameMode) ? viewPager.getCurrentItem() : 0;
         this.currentMode = newMode;
         tvQMenuModeSub.setText(" • " + newMode.label);
 
@@ -285,7 +393,7 @@ public class QMenuController {
         }
 
         viewPager.setAdapter(new QMenuPagerAdapter(pages));
-        viewPager.setCurrentItem(0, false);
+        viewPager.setCurrentItem(Math.min(currentPage, pages.size() - 1), false);
     }
 
     public boolean isVisible() {
@@ -365,11 +473,20 @@ public class QMenuController {
                 indicator.setVisibility(View.VISIBLE);
                 itemView.setOnClickListener(v -> {
                     HapticFeedbackManager.getInstance(context).performDialTick(v);
+                    setTileValue(currentMode, config.id, option);
+                    if ("res".equals(config.id)) {
+                        this.selectedResolution = option;
+                        if (capabilityManager != null) {
+                            TileConfig fpsTile = getTile(currentMode, "fps");
+                            if (fpsTile != null) {
+                                String fallbackFps = capabilityManager.getFallbackFpsForResolution(option, fpsTile.currentValue);
+                                setTileValue(currentMode, "fps", fallbackFps);
+                            }
+                        }
+                    }
                     config.currentValue = option;
                     popupWindow.dismiss();
-                    if (viewPager.getAdapter() != null) {
-                        viewPager.getAdapter().notifyDataSetChanged();
-                    }
+                    updateMode(currentMode);
                     if (listener != null) {
                         listener.onSettingChanged(currentMode, config.id, option);
                     }
@@ -379,11 +496,20 @@ public class QMenuController {
                 indicator.setVisibility(View.INVISIBLE);
                 itemView.setOnClickListener(v -> {
                     HapticFeedbackManager.getInstance(context).performDialTick(v);
+                    setTileValue(currentMode, config.id, option);
+                    if ("res".equals(config.id)) {
+                        this.selectedResolution = option;
+                        if (capabilityManager != null) {
+                            TileConfig fpsTile = getTile(currentMode, "fps");
+                            if (fpsTile != null) {
+                                String fallbackFps = capabilityManager.getFallbackFpsForResolution(option, fpsTile.currentValue);
+                                setTileValue(currentMode, "fps", fallbackFps);
+                            }
+                        }
+                    }
                     config.currentValue = option;
                     popupWindow.dismiss();
-                    if (viewPager.getAdapter() != null) {
-                        viewPager.getAdapter().notifyDataSetChanged();
-                    }
+                    updateMode(currentMode);
                     if (listener != null) {
                         listener.onSettingChanged(currentMode, config.id, option);
                     }

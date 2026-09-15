@@ -36,7 +36,8 @@
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold"
-            android:maxLines="1" />
+            android:maxLines="1"
+            android:ellipsize="end" />
     </LinearLayout>
 
     <!-- Subtitle / Setting Name -->
@@ -48,6 +49,7 @@
         android:text="Resolution"
         android:textColor="#80FFFFFF"
         android:textSize="10sp"
-        android:maxLines="1" />
+        android:maxLines="1"
+        android:ellipsize="end" />
 
 </LinearLayout>
