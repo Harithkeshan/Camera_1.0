@@ -55,11 +55,11 @@
             android:orientation="vertical"
             android:paddingBottom="16dp">
 
-            <!-- Section 1: Video & Codec -->
+            <!-- Section 1: Video, Codec & Sensor -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="VIDEO &amp; CODEC"
+                android:text="VIDEO, CODEC &amp; SENSOR"
                 android:textColor="#FF9800"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -219,6 +219,57 @@
 
                         <LinearLayout
                             android:id="@+id/chipGroupColorDepth"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
+
+                <!-- Row 4: Sensor Noise Reduction -->
+                <LinearLayout
+                    android:id="@+id/containerNoiseReduction"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowNoiseReduction"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Sensor Noise Reduction"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvNoiseReductionVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Balanced (Fast)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollNoiseReduction"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupNoiseReduction"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:orientation="horizontal"/>

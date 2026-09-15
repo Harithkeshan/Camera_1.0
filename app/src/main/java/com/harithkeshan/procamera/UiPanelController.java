@@ -30,6 +30,7 @@ public class UiPanelController {
         void onCodecChanged(String codec);
         void onBitrateChanged(String bitrate);
         void onColorDepthChanged(String depth, boolean is10Bit);
+        void onNoiseReductionChanged(CameraController.NoiseReductionMode mode, String modeName);
         void onFrameLineColorChanged(int color, String name);
         void onLookAroundDimChanged(float dim, String name);
     }
@@ -46,6 +47,7 @@ public class UiPanelController {
     private String currentCodec = "H.264 (AVC)";
     private String currentBitrate = "High (50 Mbps)";
     private String currentColorDepth = "10-bit HDR / Log (1.07B)";
+    private String currentNoiseReduction = "Balanced (Fast)";
     private String currentFrameColorName = "Neon Green";
     private int currentFrameColor = Color.parseColor("#00FF66");
     private String currentDimName = "25% Cinema Shade";
@@ -179,6 +181,32 @@ public class UiPanelController {
                     currentColorDepth = option;
                     boolean is10Bit = option.contains("10-bit");
                     if (deepSettingsListener != null) deepSettingsListener.onColorDepthChanged(currentColorDepth, is10Bit);
+                }
+        );
+
+        // 4. Sensor Noise Reduction Row
+        String[] nrOptions = new String[]{"Minimal (Film Grain)", "Balanced (Fast)", "Cinema Denoise (HQ)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowNoiseReduction),
+                dialogView.findViewById(R.id.tvNoiseReductionVal),
+                dialogView.findViewById(R.id.scrollNoiseReduction),
+                dialogView.findViewById(R.id.chipGroupNoiseReduction),
+                nrOptions,
+                null,
+                findOptionIndex(nrOptions, currentNoiseReduction),
+                (index, option) -> {
+                    currentNoiseReduction = option;
+                    CameraController.NoiseReductionMode mode;
+                    if (option.contains("Minimal")) {
+                        mode = CameraController.NoiseReductionMode.MINIMAL;
+                    } else if (option.contains("Cinema") || option.contains("HQ")) {
+                        mode = CameraController.NoiseReductionMode.HIGH_QUALITY;
+                    } else {
+                        mode = CameraController.NoiseReductionMode.FAST;
+                    }
+                    if (deepSettingsListener != null) deepSettingsListener.onNoiseReductionChanged(mode, currentNoiseReduction);
                 }
         );
 

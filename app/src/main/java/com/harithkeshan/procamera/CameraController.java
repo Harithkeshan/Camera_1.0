@@ -547,8 +547,21 @@ public class CameraController {
 
     private NoiseReductionMode noiseReductionMode = NoiseReductionMode.FAST;
 
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void setNoiseReductionMode(NoiseReductionMode mode) {
         this.noiseReductionMode = mode;
+        if (cameraControl != null) {
+            Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+            int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
+            if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
+                nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
+            } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
+                nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
+            }
+            builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
+            camera2CameraControl.addCaptureRequestOptions(builder.build());
+        }
     }
 
     public NoiseReductionMode getNoiseReductionMode() {
@@ -558,15 +571,11 @@ public class CameraController {
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
         int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
-        int edgeMode = CaptureRequest.EDGE_MODE_FAST;
         if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
-            edgeMode = CaptureRequest.EDGE_MODE_OFF;
         } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
-            edgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
         }
-        extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, edgeMode);
         extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
         extender.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY);
         extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE, CaptureRequest.SHADING_MODE_HIGH_QUALITY);
@@ -581,18 +590,14 @@ public class CameraController {
         Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
         CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
 
-        // Noise Reduction & Matching Edge Sharpening Mode
+        // Noise Reduction Mode
         int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
-        int edgeMode = CaptureRequest.EDGE_MODE_FAST;
         if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
-            edgeMode = CaptureRequest.EDGE_MODE_OFF;
         } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
-            edgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
         }
         builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
-        builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, edgeMode);
 
         // White Balance Kelvin vs Preset selection
         if (wbMode == 4) { // Custom Kelvin mode

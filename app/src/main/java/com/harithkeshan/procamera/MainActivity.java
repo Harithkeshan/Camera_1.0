@@ -214,6 +214,14 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
 
             @Override
+            public void onNoiseReductionChanged(CameraController.NoiseReductionMode mode, String modeName) {
+                if (cameraController != null) {
+                    cameraController.setNoiseReductionMode(mode);
+                }
+                Toast.makeText(MainActivity.this, "Noise Reduction: " + modeName, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
             public void onFrameLineColorChanged(int color, String name) {
                 if (guidelinesOverlay != null) guidelinesOverlay.setFrameLineColor(color);
                 Toast.makeText(MainActivity.this, "Frame Color: " + name, Toast.LENGTH_SHORT).show();
