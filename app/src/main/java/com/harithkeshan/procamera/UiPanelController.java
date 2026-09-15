@@ -1,6 +1,7 @@
 package com.harithkeshan.procamera;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -33,6 +34,8 @@ public class UiPanelController {
         void onNoiseReductionChanged(CameraController.NoiseReductionMode mode, String modeName);
         void onFrameLineColorChanged(int color, String name);
         void onLookAroundDimChanged(float dim, String name);
+        void onHapticsChanged(String hapticsMode);
+        void onVolumeKeyActionChanged(String action);
     }
 
     private interface OnChipSelectedCallback {
@@ -44,25 +47,62 @@ public class UiPanelController {
     private final ImageButton btnSettings;
     private final OnDeepSettingsListener deepSettingsListener;
 
-    private String currentCodec = "H.264 (AVC)";
-    private String currentBitrate = "High (50 Mbps)";
-    private String currentColorDepth = "10-bit HDR / Log (1.07B)";
-    private String currentNoiseReduction = "Balanced (Fast)";
-    private String currentFrameColorName = "Neon Green";
-    private int currentFrameColor = Color.parseColor("#00FF66");
-    private String currentDimName = "25% Cinema Shade";
-    private float currentDim = 0.25f;
-    private String currentVolumeAction = "Shutter / Record";
-    private String currentHaptics = "Crisp Ticks (ON)";
+    private static final String PREFS_NAME = "pro_camera_settings_prefs";
+    private final SharedPreferences prefs;
+
+    private String currentCodec;
+    private String currentBitrate;
+    private String currentColorDepth;
+    private String currentNoiseReduction;
+    private String currentFrameColorName;
+    private int currentFrameColor;
+    private String currentDimName;
+    private float currentDim;
+    private String currentVolumeAction;
+    private String currentHaptics;
 
     public UiPanelController(Context context, View dimOverlay, ImageButton btnSettings, OnDeepSettingsListener deepSettingsListener) {
         this.context = context;
         this.dimOverlay = dimOverlay;
         this.btnSettings = btnSettings;
         this.deepSettingsListener = deepSettingsListener;
+        this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+
+        loadPreferences();
 
         if (btnSettings != null) {
             btnSettings.setOnClickListener(v -> showDeepSettingsDialog());
+        }
+    }
+
+    private void loadPreferences() {
+        currentCodec = prefs.getString("pref_video_codec", "H.264 (AVC)");
+        currentBitrate = prefs.getString("pref_video_bitrate", "High (50 Mbps)");
+        currentColorDepth = prefs.getString("pref_color_depth", "10-bit HDR / Log (1.07B)");
+        currentNoiseReduction = prefs.getString("pref_noise_reduction", "Balanced (Fast)");
+        currentFrameColorName = prefs.getString("pref_frame_color_name", "Neon Green");
+        currentFrameColor = prefs.getInt("pref_frame_color_val", Color.parseColor("#00FF66"));
+        currentDimName = prefs.getString("pref_dim_name", "25% Cinema Shade");
+        currentDim = prefs.getFloat("pref_dim_val", 0.25f);
+        currentVolumeAction = prefs.getString("pref_volume_action", "Shutter / Record");
+        currentHaptics = prefs.getString("pref_haptics", "Crisp Ticks (ON)");
+
+        HapticFeedbackManager.getInstance(context).setHapticModeByName(currentHaptics);
+    }
+
+    public void applyInitialSettings() {
+        if (deepSettingsListener != null) {
+            deepSettingsListener.onCodecChanged(currentCodec);
+            deepSettingsListener.onBitrateChanged(currentBitrate);
+            deepSettingsListener.onColorDepthChanged(currentColorDepth, currentColorDepth.contains("10-bit"));
+            CameraController.NoiseReductionMode nrMode = CameraController.NoiseReductionMode.FAST;
+            if (currentNoiseReduction.contains("Minimal")) nrMode = CameraController.NoiseReductionMode.MINIMAL;
+            else if (currentNoiseReduction.contains("Cinema") || currentNoiseReduction.contains("HQ")) nrMode = CameraController.NoiseReductionMode.HIGH_QUALITY;
+            deepSettingsListener.onNoiseReductionChanged(nrMode, currentNoiseReduction);
+            deepSettingsListener.onFrameLineColorChanged(currentFrameColor, currentFrameColorName);
+            deepSettingsListener.onLookAroundDimChanged(currentDim, currentDimName);
+            deepSettingsListener.onHapticsChanged(currentHaptics);
+            deepSettingsListener.onVolumeKeyActionChanged(currentVolumeAction);
         }
     }
 
@@ -143,6 +183,7 @@ public class UiPanelController {
                 findOptionIndex(codecOptions, currentCodec),
                 (index, option) -> {
                     currentCodec = option;
+                    prefs.edit().putString("pref_video_codec", currentCodec).apply();
                     if (deepSettingsListener != null) deepSettingsListener.onCodecChanged(currentCodec);
                 }
         );
@@ -161,6 +202,7 @@ public class UiPanelController {
                 findOptionIndex(bitrateOptions, currentBitrate),
                 (index, option) -> {
                     currentBitrate = option;
+                    prefs.edit().putString("pref_video_bitrate", currentBitrate).apply();
                     if (deepSettingsListener != null) deepSettingsListener.onBitrateChanged(currentBitrate);
                 }
         );
@@ -179,6 +221,7 @@ public class UiPanelController {
                 findOptionIndex(depthOptions, currentColorDepth),
                 (index, option) -> {
                     currentColorDepth = option;
+                    prefs.edit().putString("pref_color_depth", currentColorDepth).apply();
                     boolean is10Bit = option.contains("10-bit");
                     if (deepSettingsListener != null) deepSettingsListener.onColorDepthChanged(currentColorDepth, is10Bit);
                 }
@@ -198,6 +241,7 @@ public class UiPanelController {
                 findOptionIndex(nrOptions, currentNoiseReduction),
                 (index, option) -> {
                     currentNoiseReduction = option;
+                    prefs.edit().putString("pref_noise_reduction", currentNoiseReduction).apply();
                     CameraController.NoiseReductionMode mode;
                     if (option.contains("Minimal")) {
                         mode = CameraController.NoiseReductionMode.MINIMAL;
@@ -210,7 +254,7 @@ public class UiPanelController {
                 }
         );
 
-        // 3. Frame Line Color Row
+        // 5. Frame Line Color Row
         String[] colorNames = new String[]{"Neon Green", "Laser Amber", "Cyan", "White"};
         int[] colorValues = new int[]{
                 Color.parseColor("#00FF66"),
@@ -231,15 +275,19 @@ public class UiPanelController {
                 (index, option) -> {
                     currentFrameColorName = option;
                     currentFrameColor = colorValues[index];
+                    prefs.edit()
+                            .putString("pref_frame_color_name", currentFrameColorName)
+                            .putInt("pref_frame_color_val", currentFrameColor)
+                            .apply();
                     if (deepSettingsListener != null) {
                         deepSettingsListener.onFrameLineColorChanged(currentFrameColor, currentFrameColorName);
                     }
                 }
         );
 
-        // 4. Look-Around Shading Row
-        String[] dimNames = new String[]{"0% Fully Clear", "25% Cinema Shade", "50% Dark Letterbox"};
-        float[] dimValues = new float[]{0.0f, 0.25f, 0.50f};
+        // 6. Look-Around Shading Row
+        String[] dimNames = new String[]{"0% Fully Clear", "25% Cinema Shade", "50% Dark Letterbox", "75% Deep Matte"};
+        float[] dimValues = new float[]{0.0f, 0.25f, 0.50f, 0.75f};
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -253,13 +301,17 @@ public class UiPanelController {
                 (index, option) -> {
                     currentDimName = option;
                     currentDim = dimValues[index];
+                    prefs.edit()
+                            .putString("pref_dim_name", currentDimName)
+                            .putFloat("pref_dim_val", currentDim)
+                            .apply();
                     if (deepSettingsListener != null) {
                         deepSettingsListener.onLookAroundDimChanged(currentDim, currentDimName);
                     }
                 }
         );
 
-        // 5. Volume Key Action Row
+        // 7. Volume Key Action Row
         String[] volumeOptions = new String[]{"Shutter / Record", "Zoom 1x-5x", "Exposure EV", "Disabled"};
         setupExpandableRow(
                 settingsContainer,
@@ -273,10 +325,12 @@ public class UiPanelController {
                 findOptionIndex(volumeOptions, currentVolumeAction),
                 (index, option) -> {
                     currentVolumeAction = option;
+                    prefs.edit().putString("pref_volume_action", currentVolumeAction).apply();
+                    if (deepSettingsListener != null) deepSettingsListener.onVolumeKeyActionChanged(currentVolumeAction);
                 }
         );
 
-        // 6. Tactile Haptics Row
+        // 8. Tactile Haptics Row
         String[] hapticsOptions = new String[]{"Crisp Ticks (ON)", "Subtle (Soft)", "Disabled (OFF)"};
         setupExpandableRow(
                 settingsContainer,
@@ -290,6 +344,10 @@ public class UiPanelController {
                 findOptionIndex(hapticsOptions, currentHaptics),
                 (index, option) -> {
                     currentHaptics = option;
+                    prefs.edit().putString("pref_haptics", currentHaptics).apply();
+                    HapticFeedbackManager.getInstance(context).setHapticModeByName(option);
+                    HapticFeedbackManager.getInstance(context).performDialTick(dialogView);
+                    if (deepSettingsListener != null) deepSettingsListener.onHapticsChanged(currentHaptics);
                 }
         );
 
@@ -349,6 +407,7 @@ public class UiPanelController {
             updateChipVisual(chip, index == activeIdx, customColors != null ? customColors[index] : -1);
 
             chip.setOnClickListener(v -> {
+                HapticFeedbackManager.getInstance(context).performDialTick(v);
                 selectedIndexHolder[0] = index;
                 tvValue.setText(options[index]);
                 if (customColors != null && index < customColors.length) {
@@ -376,6 +435,7 @@ public class UiPanelController {
         }
 
         rowHeader.setOnClickListener(v -> {
+            HapticFeedbackManager.getInstance(context).performDialTick(v);
             boolean isCurrentlyOpen = scrollTray.getVisibility() == View.VISIBLE;
 
             if (rootContainer != null) {
@@ -420,7 +480,28 @@ public class UiPanelController {
         return 0;
     }
 
+    public String getCurrentCodec() { return currentCodec; }
+    public String getCurrentBitrate() { return currentBitrate; }
+    public String getCurrentColorDepth() { return currentColorDepth; }
+    public String getCurrentNoiseReduction() { return currentNoiseReduction; }
+    public int getCurrentFrameColor() { return currentFrameColor; }
+    public String getCurrentFrameColorName() { return currentFrameColorName; }
+    public float getCurrentDim() { return currentDim; }
+    public String getCurrentDimName() { return currentDimName; }
+    public String getCurrentVolumeAction() { return currentVolumeAction; }
+    public String getCurrentHaptics() { return currentHaptics; }
+
+    public CameraController.NoiseReductionMode getNoiseReductionMode() {
+        if (currentNoiseReduction != null && currentNoiseReduction.contains("Minimal")) {
+            return CameraController.NoiseReductionMode.MINIMAL;
+        } else if (currentNoiseReduction != null && (currentNoiseReduction.contains("Cinema") || currentNoiseReduction.contains("HQ"))) {
+            return CameraController.NoiseReductionMode.HIGH_QUALITY;
+        }
+        return CameraController.NoiseReductionMode.FAST;
+    }
+
     private int dpToPx(int dp) {
         return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 }
+

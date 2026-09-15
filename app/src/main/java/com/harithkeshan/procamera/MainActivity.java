@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.ImageButton;
@@ -74,6 +75,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private boolean isFrontCamera = false;
     private int currentFps = 60;
     private String currentResolution = "4K UHD";
+    private String currentPhotoFormat = "JPEG";
+    private String currentPhotoRatio = "4:3";
+    private String currentVolumeKeyAction = "Shutter / Record";
     private int secondsElapsed = 0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private Runnable timerRunnable;
@@ -232,6 +236,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (guidelinesOverlay != null) guidelinesOverlay.setOuterDimOpacity(dim);
                 Toast.makeText(MainActivity.this, "Shading: " + name, Toast.LENGTH_SHORT).show();
             }
+
+            @Override
+            public void onHapticsChanged(String hapticsMode) {
+                Toast.makeText(MainActivity.this, "Haptics: " + hapticsMode, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onVolumeKeyActionChanged(String action) {
+                currentVolumeKeyAction = action;
+                Toast.makeText(MainActivity.this, "Volume Key: " + action, Toast.LENGTH_SHORT).show();
+            }
         });
 
         qMenuController = new QMenuController(this, qmenuView, (mode, settingId, newValue) -> {
@@ -240,23 +255,34 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         sensorController = new SensorController(this, guidelinesOverlay);
 
-        // Set Default Frame Line on Preview
+        // Apply Initial / Saved Settings
+        if (uiPanelController != null) {
+            currentVolumeKeyAction = uiPanelController.getCurrentVolumeAction();
+        }
+
+        // Set Default Frame Line and Shading on Preview
         if (guidelinesOverlay != null) {
             guidelinesOverlay.setFrameLineRatio(currentAppMode == QMenuController.Mode.PHOTO
                     ? GuidelinesOverlayView.FrameLineRatio.RATIO_4_3
                     : GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
             guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.RULE_OF_THIRDS);
+            if (uiPanelController != null) {
+                guidelinesOverlay.setFrameLineColor(uiPanelController.getCurrentFrameColor());
+                guidelinesOverlay.setOuterDimOpacity(uiPanelController.getCurrentDim());
+            }
         }
     }
 
     private void setupListeners() {
         // Fn Quick Menu Toggle
         btnFn.setOnClickListener(v -> {
+            HapticFeedbackManager.getInstance(this).performDialTick(v);
             if (qMenuController != null) qMenuController.toggle();
         });
 
         // Gallery & Pause/Resume Dynamic Morphing Click
         btnGallery.setOnClickListener(v -> {
+            HapticFeedbackManager.getInstance(this).performDialTick(v);
             if (recordingController.isRecording()) {
                 if (recordingController.isPaused()) {
                     recordingController.resumeRecording();
@@ -273,10 +299,16 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         });
 
         // Shutter / Record Button
-        btnRecord.setOnClickListener(v -> handleRecordClick());
+        btnRecord.setOnClickListener(v -> {
+            HapticFeedbackManager.getInstance(this).performShutterClick(v);
+            handleRecordClick();
+        });
 
         // Flip Camera
-        btnFlip.setOnClickListener(v -> toggleCamera());
+        btnFlip.setOnClickListener(v -> {
+            HapticFeedbackManager.getInstance(this).performLensSwitch(v);
+            toggleCamera();
+        });
 
         // Zoom Listeners
         btnZoom05.setOnClickListener(v -> setZoom(0.6f, btnZoom05));
@@ -286,6 +318,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void setZoom(float zoomRatio, TextView selectedBtn) {
+        HapticFeedbackManager.getInstance(this).performLensSwitch(selectedBtn);
         if (cameraController != null) {
             cameraController.setZoom(zoomRatio);
         }
@@ -306,6 +339,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void selectMode(QMenuController.Mode mode, TextView selectedTab) {
+        HapticFeedbackManager.getInstance(this).performModeChange(selectedTab);
         this.currentAppMode = mode;
         if (qMenuController != null) qMenuController.updateMode(mode);
 
@@ -353,7 +387,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         // Update Shutter button icon and Top Quick Chip per mode
         if (mode == QMenuController.Mode.PHOTO) {
             btnRecord.setImageResource(R.drawable.ic_shutter_photo);
-            chipResFps.setText("4:3 RAW");
+            updatePhotoHudChip();
         } else if (mode == QMenuController.Mode.CINEMA) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText("4K 24");
@@ -371,8 +405,22 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         startCameraSource();
     }
 
+    private void updatePhotoHudChip() {
+        if (chipResFps != null) {
+            chipResFps.setText(currentPhotoRatio + " " + currentPhotoFormat);
+        }
+    }
+
     private void applyQMenuSetting(String settingId, String newValue) {
         switch (settingId) {
+            case "format":
+                if (newValue.contains("RAW + JPEG")) currentPhotoFormat = "RAW+JPG";
+                else if (newValue.contains("RAW")) currentPhotoFormat = "RAW";
+                else currentPhotoFormat = "JPEG";
+                if (currentAppMode == QMenuController.Mode.PHOTO) {
+                    updatePhotoHudChip();
+                }
+                break;
             case "res":
             case "res_fps":
                 currentResolution = newValue;
@@ -381,6 +429,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 break;
             case "guide":
             case "ratio":
+                if (newValue.contains("16:9")) currentPhotoRatio = "16:9";
+                else if (newValue.contains("2.39:1") || newValue.contains("Anamorphic")) currentPhotoRatio = "2.39:1";
+                else if (newValue.contains("9:16") || newValue.contains("Reel")) currentPhotoRatio = "9:16";
+                else if (newValue.contains("1:1") || newValue.contains("Square")) currentPhotoRatio = "1:1";
+                else if (newValue.contains("3:2")) currentPhotoRatio = "3:2";
+                else if (newValue.contains("4:3") || newValue.contains("Full")) currentPhotoRatio = "4:3";
+
+                if (currentAppMode == QMenuController.Mode.PHOTO) {
+                    updatePhotoHudChip();
+                }
+
                 if (guidelinesOverlay != null) {
                     if (newValue.contains("16:9")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_16_9);
                     else if (newValue.contains("2.39:1") || newValue.contains("Anamorphic")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_239_1);
@@ -539,6 +598,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         });
         cameraController.setCinematicBokehProcessor(cinematicBokehProcessor);
+        if (uiPanelController != null) {
+            cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
+        }
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);
         cameraController.startCamera(isFrontCamera, qualityMode, isPhotoMode, CameraController.StabilizationMode.STEADY, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
     }
@@ -688,6 +750,33 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     protected void onPause() {
         super.onPause();
         if (sensorController != null) sensorController.stopSensorListening();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if ("Shutter / Record".equals(currentVolumeKeyAction)) {
+                if (event.getRepeatCount() == 0) {
+                    HapticFeedbackManager.getInstance(this).performShutterClick(btnRecord);
+                    handleRecordClick();
+                }
+                return true;
+            } else if ("Zoom 1x-5x".equals(currentVolumeKeyAction)) {
+                float currentZoom = (cameraController != null) ? cameraController.getCurrentZoom() : 1.0f;
+                float step = (keyCode == KeyEvent.KEYCODE_VOLUME_UP) ? 0.25f : -0.25f;
+                float newZoom = Math.max(0.6f, Math.min(5.0f, currentZoom + step));
+                if (cameraController != null) {
+                    cameraController.setZoom(newZoom);
+                }
+                HapticFeedbackManager.getInstance(this).performDialTick(null);
+                return true;
+            } else if ("Exposure EV".equals(currentVolumeKeyAction)) {
+                HapticFeedbackManager.getInstance(this).performDialTick(null);
+                Toast.makeText(this, (keyCode == KeyEvent.KEYCODE_VOLUME_UP ? "EV +0.3" : "EV -0.3"), Toast.LENGTH_SHORT).show();
+                return true;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override

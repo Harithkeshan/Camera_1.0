@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/tileRoot"
     android:layout_width="match_parent"
-    android:layout_height="64dp"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_qmenu_tile"
     android:gravity="center"

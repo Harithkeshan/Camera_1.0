@@ -28,6 +28,7 @@ public class DeviceCapabilityManager {
     private boolean supportsManualSensor = false;
     private boolean supportsManualFocus = false;
     private boolean supportsVideoStabilization = false;
+    private boolean supportsRaw = false;
     private boolean hasUltraWide = false;
     private boolean hasTelephoto = false;
     private float minZoomRatio = 1.0f;
@@ -99,14 +100,17 @@ public class DeviceCapabilityManager {
                 supportedFramerates.add("60 FPS");
             }
 
-            // Manual Sensor Capability (ISO / Shutter exposure)
+            // Manual Sensor Capability (ISO / Shutter exposure) & RAW
             int[] capabilities = c2Info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
             this.supportsManualSensor = false;
+            this.supportsRaw = false;
             if (capabilities != null) {
                 for (int cap : capabilities) {
                     if (cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) {
                         this.supportsManualSensor = true;
-                        break;
+                    }
+                    if (cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) {
+                        this.supportsRaw = true;
                     }
                 }
             }
@@ -125,6 +129,7 @@ public class DeviceCapabilityManager {
             this.supportsManualSensor = !isFront;
             this.supportsManualFocus = !isFront;
             this.supportsVideoStabilization = !isFront;
+            this.supportsRaw = false;
         }
     }
 
@@ -137,6 +142,7 @@ public class DeviceCapabilityManager {
     public boolean supportsManualSensor() { return supportsManualSensor; }
     public boolean supportsManualFocus() { return supportsManualFocus; }
     public boolean supportsVideoStabilization() { return supportsVideoStabilization; }
+    public boolean isRawSupported() { return supportsRaw; }
     public boolean hasUltraWide() { return hasUltraWide; }
     public boolean hasTelephoto() { return hasTelephoto; }
     public float getMinZoomRatio() { return minZoomRatio; }

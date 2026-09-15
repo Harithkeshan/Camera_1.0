@@ -246,6 +246,13 @@ public class QMenuController {
                 }
                 return original;
             }
+            case "format": {
+                if (capabilityManager != null && !capabilityManager.isRawSupported()) {
+                    List<String> formatOptions = List.of("JPEG", "RAW (DNG) [Unsupported]", "RAW + JPEG [Unsupported]");
+                    return new TileConfig(original.id, original.label, original.iconRes, "JPEG", formatOptions);
+                }
+                return original;
+            }
             default:
                 return original;
         }
@@ -343,26 +350,45 @@ public class QMenuController {
             View indicator = itemView.findViewById(R.id.optionIndicator);
             tv.setText(option);
 
-            boolean isSelected = option.equals(config.currentValue) || option.startsWith(config.currentValue);
-            if (isSelected) {
+            boolean isUnsupported = option.contains("[Unsupported]") || option.contains("No Flash") || option.contains("No EIS") || option.contains("No AF/MF");
+            boolean isSelected = !isUnsupported && (option.equals(config.currentValue) || option.startsWith(config.currentValue));
+
+            if (isUnsupported) {
+                tv.setTextColor(Color.parseColor("#4DFFFFFF"));
+                tv.setTypeface(null, android.graphics.Typeface.NORMAL);
+                indicator.setVisibility(View.INVISIBLE);
+                itemView.setClickable(false);
+                itemView.setFocusable(false);
+            } else if (isSelected) {
                 tv.setTextColor(ContextCompat.getColor(context, R.color.brand_amber));
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
                 indicator.setVisibility(View.VISIBLE);
+                itemView.setOnClickListener(v -> {
+                    HapticFeedbackManager.getInstance(context).performDialTick(v);
+                    config.currentValue = option;
+                    popupWindow.dismiss();
+                    if (viewPager.getAdapter() != null) {
+                        viewPager.getAdapter().notifyDataSetChanged();
+                    }
+                    if (listener != null) {
+                        listener.onSettingChanged(currentMode, config.id, option);
+                    }
+                });
             } else {
                 tv.setTextColor(Color.WHITE);
                 indicator.setVisibility(View.INVISIBLE);
+                itemView.setOnClickListener(v -> {
+                    HapticFeedbackManager.getInstance(context).performDialTick(v);
+                    config.currentValue = option;
+                    popupWindow.dismiss();
+                    if (viewPager.getAdapter() != null) {
+                        viewPager.getAdapter().notifyDataSetChanged();
+                    }
+                    if (listener != null) {
+                        listener.onSettingChanged(currentMode, config.id, option);
+                    }
+                });
             }
-
-            itemView.setOnClickListener(v -> {
-                config.currentValue = option;
-                popupWindow.dismiss();
-                if (viewPager.getAdapter() != null) {
-                    viewPager.getAdapter().notifyDataSetChanged();
-                }
-                if (listener != null) {
-                    listener.onSettingChanged(currentMode, config.id, option);
-                }
-            });
 
             optionsContainer.addView(itemView);
         }
@@ -410,27 +436,47 @@ public class QMenuController {
                 grid.removeAllViews();
                 LayoutInflater inflater = LayoutInflater.from(context);
 
-                for (TileConfig config : tiles) {
-                    View tileView = inflater.inflate(R.layout.item_qmenu_tile, grid, false);
-                    ImageView icon = tileView.findViewById(R.id.tileIcon);
-                    TextView value = tileView.findViewById(R.id.tileValue);
-                    TextView label = tileView.findViewById(R.id.tileLabel);
+                for (int i = 0; i < 6; i++) {
+                    int row = i / 3;
+                    int col = i % 3;
 
-                    icon.setImageResource(config.iconRes);
-                    value.setText(config.currentValue);
-                    label.setText(config.label);
+                    if (i < tiles.size()) {
+                        TileConfig config = tiles.get(i);
+                        View tileView = inflater.inflate(R.layout.item_qmenu_tile, grid, false);
+                        ImageView icon = tileView.findViewById(R.id.tileIcon);
+                        TextView value = tileView.findViewById(R.id.tileValue);
+                        TextView label = tileView.findViewById(R.id.tileLabel);
 
-                    GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-                    params.width = 0;
-                    params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f);
-                    params.rowSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f);
-                    params.setMargins(6, 4, 6, 4);
-                    tileView.setLayoutParams(params);
+                        icon.setImageResource(config.iconRes);
+                        value.setText(config.currentValue);
+                        label.setText(config.label);
 
-                    tileView.setOnClickListener(v -> showMethod3WheelPopup(v, config));
+                        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+                        params.width = 0;
+                        params.height = 0;
+                        params.columnSpec = GridLayout.spec(col, 1, 1f);
+                        params.rowSpec = GridLayout.spec(row, 1, 1f);
+                        params.setMargins(6, 4, 6, 4);
+                        tileView.setLayoutParams(params);
 
-                    grid.addView(tileView);
+                        tileView.setOnClickListener(v -> {
+                            HapticFeedbackManager.getInstance(context).performDialTick(v);
+                            showMethod3WheelPopup(v, config);
+                        });
+                        grid.addView(tileView);
+                    } else {
+                        // Invisible placeholder view to preserve exact 2x3 grid proportions on Page 2
+                        View emptyView = new View(context);
+                        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+                        params.width = 0;
+                        params.height = 0;
+                        params.columnSpec = GridLayout.spec(col, 1, 1f);
+                        params.rowSpec = GridLayout.spec(row, 1, 1f);
+                        params.setMargins(6, 4, 6, 4);
+                        emptyView.setLayoutParams(params);
+                        emptyView.setVisibility(View.INVISIBLE);
+                        grid.addView(emptyView);
+                    }
                 }
             }
         }
