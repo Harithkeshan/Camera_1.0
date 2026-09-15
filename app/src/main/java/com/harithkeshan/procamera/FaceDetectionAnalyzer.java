@@ -37,6 +37,7 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
     private boolean autoFocusEnabled = true;
     private boolean manualFocusActive = false;
     private boolean isFrontCamera = false;
+    private boolean trackingEnabled = true;
 
     public FaceDetectionAnalyzer() {
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
@@ -71,9 +72,25 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         isFrontCamera = frontCamera;
     }
 
+    public void setTrackingEnabled(boolean enabled) {
+        this.trackingEnabled = enabled;
+        if (!enabled && faceOverlay != null) {
+            faceOverlay.clearFaces();
+        }
+    }
+
+    public boolean isTrackingEnabled() {
+        return this.trackingEnabled;
+    }
+
     @Override
     @OptIn(markerClass = ExperimentalGetImage.class)
     public void analyze(@NonNull ImageProxy imageProxy) {
+        if (!trackingEnabled) {
+            imageProxy.close();
+            return;
+        }
+
         frameSkipCounter++;
         // Skip 4 out of 5 frames to save CPU
         if (frameSkipCounter % 5 != 0) {

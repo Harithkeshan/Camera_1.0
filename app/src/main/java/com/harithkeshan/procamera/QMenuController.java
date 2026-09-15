@@ -91,12 +91,12 @@ public class QMenuController {
         photoTiles.add(new TileConfig("format", "Format", R.drawable.ic_shutter_photo, "JPEG", List.of("JPEG", "RAW (DNG)", "RAW + JPEG")));
         photoTiles.add(new TileConfig("ratio", "Aspect Ratio", R.drawable.ic_frame_guide, "4:3 (Full)", List.of("4:3 (Full)", "16:9", "1:1 Square", "3:2")));
         photoTiles.add(new TileConfig("timer", "Self Timer", R.drawable.ic_timer_stopwatch, "OFF", List.of("OFF", "3s", "5s", "10s")));
-        photoTiles.add(new TileConfig("flash", "Flash", R.drawable.ic_flash_auto, "Auto", List.of("Auto", "Flash ON", "Flash OFF", "Torch")));
+        photoTiles.add(new TileConfig("flash", "Flash", R.drawable.ic_flash_auto, "Auto", List.of("Auto", "Flash ON", "Flash OFF", "Always ON")));
         photoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Mono Noir")));
         photoTiles.add(new TileConfig("hdr", "HDR", R.drawable.ic_resolution_4k, "Auto HDR", List.of("Auto HDR", "HDR ON", "HDR OFF")));
         // Page 2
         photoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Horizon Leveler", "Center Mark")));
-        photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point")));
+        photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
         modeConfigurations.put(Mode.PHOTO, photoTiles);
 
         // 2. VIDEO MODE
@@ -111,7 +111,7 @@ public class QMenuController {
         // Page 2
         videoTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
         videoTiles.add(new TileConfig("grid", "Grid / Guide", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("OFF", "Rule of 3rds", "Phi Grid", "Fibonacci", "Horizon Leveler", "Center Mark")));
-        videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point")));
+        videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
         modeConfigurations.put(Mode.VIDEO, videoTiles);
 
         // 3. PRO MODE

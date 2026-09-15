@@ -103,6 +103,9 @@ public class CameraController {
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
     private ImageCapture imageCapture;
+    private int currentFlashMode = ImageCapture.FLASH_MODE_AUTO;
+    private boolean isTorchActive = false;
+    private boolean isFrontCamera = false;
 
     private static final int TARGET_VIDEO_BITRATE = 35_000_000;
     
@@ -368,6 +371,7 @@ public class CameraController {
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
                             int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
                             float focusDistance, int kelvinValue) {
+        this.isFrontCamera = isFrontCamera;
         
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(context);
         cameraProviderFuture.addListener(() -> {
@@ -420,7 +424,8 @@ public class CameraController {
 
                 // ── Image Capture Setup (for Time-lapse & Photo captures) ──
                 ImageCapture.Builder imageCaptureBuilder = new ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY);
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setFlashMode(currentFlashMode);
                 Camera2Interop.Extender<ImageCapture> imageExtender = new Camera2Interop.Extender<>(imageCaptureBuilder);
                 applyCamera2Options(imageExtender);
                 this.imageCapture = imageCaptureBuilder.build();
@@ -509,7 +514,7 @@ public class CameraController {
                 // Safely handle flash/torch
                 if (!isFrontCamera && cameraInfo != null && cameraInfo.hasFlashUnit()) {
                     try {
-                        cameraControl.enableTorch(flashOn);
+                        cameraControl.enableTorch(isTorchActive || flashOn);
                     } catch (Exception ignored) {}
                 }
 
@@ -642,20 +647,53 @@ public class CameraController {
         }
     }
 
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void tapToFocus(float x, float y) {
         if (cameraControl == null) return;
+        unlockAe();
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(x, y);
         FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).build();
         cameraControl.startFocusAndMetering(action);
     }
 
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void lockFocusAt(float x, float y) {
         if (cameraControl == null) return;
+        unlockAe();
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(x, y);
-        FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE).disableAutoCancel().build();
-        cameraControl.startFocusAndMetering(action);
+        FocusMeteringAction action = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
+                .disableAutoCancel()
+                .build();
+        com.google.common.util.concurrent.ListenableFuture<androidx.camera.core.FocusMeteringResult> future = cameraControl.startFocusAndMetering(action);
+        future.addListener(() -> {
+            lockAe();
+        }, androidx.core.content.ContextCompat.getMainExecutor(context));
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void lockAe() {
+        if (cameraControl == null) return;
+        try {
+            Camera2CameraControl camera2Control = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions options = new CaptureRequestOptions.Builder()
+                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                    .build();
+            camera2Control.addCaptureRequestOptions(options);
+        } catch (Exception ignored) {}
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void unlockAe() {
+        if (cameraControl == null) return;
+        try {
+            Camera2CameraControl camera2Control = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions options = new CaptureRequestOptions.Builder()
+                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, false)
+                    .build();
+            camera2Control.addCaptureRequestOptions(options);
+        } catch (Exception ignored) {}
     }
 
     public void takePicture(File file, ImageCapture.OnImageSavedCallback callback) {
@@ -691,6 +729,30 @@ public class CameraController {
                 cameraControl.setZoomRatio(internalZoom);
             } catch (Exception ignored) {}
         }
+    }
+
+    public void setFlashMode(int flashMode) {
+        this.currentFlashMode = flashMode;
+        if (this.imageCapture != null) {
+            this.imageCapture.setFlashMode(flashMode);
+        }
+    }
+
+    public int getFlashMode() {
+        return this.currentFlashMode;
+    }
+
+    public void setTorchEnabled(boolean enabled) {
+        this.isTorchActive = enabled;
+        if (!isFrontCamera && cameraControl != null && cameraInfo != null && cameraInfo.hasFlashUnit()) {
+            try {
+                cameraControl.enableTorch(enabled);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public boolean isTorchActive() {
+        return this.isTorchActive;
     }
 
     public void resetZoomToDefault() {

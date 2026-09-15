@@ -108,6 +108,30 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <com.harithkeshan.procamera.FocusIndicatorView
+            android:id="@+id/focusIndicatorView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Self-Timer Large Center Countdown Overlay -->
+        <TextView
+            android:id="@+id/tvSelfTimerCountdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="92sp"
+            android:textColor="#FFFFFFFF"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="6"
+            android:shadowRadius="16"
+            android:visibility="gone"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- 3. Floating Zoom Pill (Stacked dynamically above Pro Ribbon inside Viewfinder) -->

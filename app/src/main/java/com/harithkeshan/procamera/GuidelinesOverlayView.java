@@ -27,6 +27,7 @@ public class GuidelinesOverlayView extends View {
         RATIO_239_1,
         RATIO_9_16,
         RATIO_1_1,
+        RATIO_3_2,
         RATIO_4_3
     }
 
@@ -153,7 +154,7 @@ public class GuidelinesOverlayView extends View {
 
         // 1. Calculate Active Composition Frame Rectangle
         RectF activeRect = new RectF();
-        if (frameLineRatio != FrameLineRatio.NONE && frameLineRatio != FrameLineRatio.RATIO_4_3) {
+        if (frameLineRatio != FrameLineRatio.NONE) {
             calculateFrameRect(w, h, activeRect);
             drawCinemaFrameLines(canvas, w, h, activeRect);
         } else {
@@ -192,6 +193,8 @@ public class GuidelinesOverlayView extends View {
             targetRatio = isPortrait ? (1f / 2.39f) : 2.39f;
         } else if (frameLineRatio == FrameLineRatio.RATIO_1_1) {
             targetRatio = 1.0f;
+        } else if (frameLineRatio == FrameLineRatio.RATIO_3_2) {
+            targetRatio = isPortrait ? (2f / 3f) : (3f / 2f);
         } else if (frameLineRatio == FrameLineRatio.RATIO_9_16 || frameLineRatio == FrameLineRatio.RATIO_16_9) {
             targetRatio = isPortrait ? (9f / 16f) : (16f / 9f);
         } else if (frameLineRatio == FrameLineRatio.RATIO_4_3) {

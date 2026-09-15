@@ -8,7 +8,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.GestureDetector;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.ImageButton;
@@ -43,6 +45,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private CinematicBokehOverlayView bokehOverlay;
     private GuidelinesOverlayView guidelinesOverlay;
     private CinematicLutOverlayView lutOverlay;
+    private FocusIndicatorView focusIndicatorView;
 
     // Top Status / Telemetry Views
     private TextView chipResFps, tvTimer, tvBatteryStorage;
@@ -81,6 +84,14 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private int secondsElapsed = 0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private Runnable timerRunnable;
+
+    // Self-Timer State
+    private TextView tvSelfTimerCountdown;
+    private int selfTimerSeconds = 0;
+    private int countdownRemaining = 0;
+    private final Handler countdownHandler = new Handler(Looper.getMainLooper());
+    private Runnable countdownRunnable;
+    private boolean isCountingDown = false;
 
     // Controllers
     private CameraController cameraController;
@@ -154,6 +165,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         if (lutOverlay != null && previewView != null) {
             lutOverlay.setTargetPreviewView(previewView);
         }
+        focusIndicatorView = findViewById(R.id.focusIndicatorView);
+        tvSelfTimerCountdown = findViewById(R.id.tvSelfTimerCountdown);
 
         chipResFps = findViewById(R.id.chipResFps);
         if (chipResFps != null) {
@@ -315,6 +328,41 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         btnZoom1.setOnClickListener(v -> setZoom(1.0f, btnZoom1));
         btnZoom2.setOnClickListener(v -> setZoom(2.0f, btnZoom2));
         btnZoom3.setOnClickListener(v -> setZoom(3.0f, btnZoom3));
+
+        // Tap-to-Focus & AE/AF Lock Touch Gestures
+        GestureDetector gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                float x = e.getX();
+                float y = e.getY();
+                if (cameraController != null) {
+                    cameraController.tapToFocus(x, y);
+                }
+                if (focusIndicatorView != null) {
+                    focusIndicatorView.showTapFocus(x, y);
+                }
+                HapticFeedbackManager.getInstance(MainActivity.this).performDialTick(previewView);
+                return true;
+            }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                float x = e.getX();
+                float y = e.getY();
+                if (cameraController != null) {
+                    cameraController.lockFocusAt(x, y);
+                }
+                if (focusIndicatorView != null) {
+                    focusIndicatorView.showLockFocus(x, y);
+                }
+                HapticFeedbackManager.getInstance(MainActivity.this).performDialTick(previewView);
+            }
+        });
+
+        previewView.setOnTouchListener((v, event) -> {
+            gestureDetector.onTouchEvent(event);
+            return true;
+        });
     }
 
     private void setZoom(float zoomRatio, TextView selectedBtn) {
@@ -339,6 +387,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void selectMode(QMenuController.Mode mode, TextView selectedTab) {
+        cancelSelfTimer();
         HapticFeedbackManager.getInstance(this).performModeChange(selectedTab);
         this.currentAppMode = mode;
         if (qMenuController != null) qMenuController.updateMode(mode);
@@ -445,6 +494,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else if (newValue.contains("2.39:1") || newValue.contains("Anamorphic")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_239_1);
                     else if (newValue.contains("9:16") || newValue.contains("Reel")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_9_16);
                     else if (newValue.contains("1:1") || newValue.contains("Square")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_1_1);
+                    else if (newValue.contains("3:2")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_3_2);
                     else if (newValue.contains("4:3") || newValue.contains("Full") || newValue.contains("3:4")) guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.RATIO_4_3);
                     else guidelinesOverlay.setFrameLineRatio(GuidelinesOverlayView.FrameLineRatio.NONE);
                 }
@@ -484,12 +534,72 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.OFF);
                 }
                 break;
+            case "timer":
+                if (newValue.contains("3s")) selfTimerSeconds = 3;
+                else if (newValue.contains("5s")) selfTimerSeconds = 5;
+                else if (newValue.contains("10s")) selfTimerSeconds = 10;
+                else selfTimerSeconds = 0;
+                cancelSelfTimer();
+                break;
+            case "flash":
+                if (cameraController != null) {
+                    if (newValue.contains("Always ON") || newValue.contains("Torch")) {
+                        cameraController.setTorchEnabled(true);
+                        cameraController.setFlashMode(ImageCapture.FLASH_MODE_OFF);
+                    } else if (newValue.contains("Flash ON")) {
+                        cameraController.setTorchEnabled(false);
+                        cameraController.setFlashMode(ImageCapture.FLASH_MODE_ON);
+                    } else if (newValue.contains("Flash OFF")) {
+                        cameraController.setTorchEnabled(false);
+                        cameraController.setFlashMode(ImageCapture.FLASH_MODE_OFF);
+                    } else { // "Auto"
+                        cameraController.setTorchEnabled(false);
+                        cameraController.setFlashMode(ImageCapture.FLASH_MODE_AUTO);
+                    }
+                }
+                break;
+            case "torch":
+                if (cameraController != null) {
+                    boolean enableTorch = newValue.contains("ON") || newValue.contains("Boost");
+                    cameraController.setTorchEnabled(enableTorch);
+                }
+                break;
+            case "face_af":
+                if (faceDetectionAnalyzer != null && faceOverlay != null) {
+                    if (newValue.contains("OFF")) {
+                        faceDetectionAnalyzer.setTrackingEnabled(false);
+                        faceOverlay.clearFaces();
+                        faceOverlay.setVisibility(View.GONE);
+                    } else if (newValue.contains("Center Point")) {
+                        faceDetectionAnalyzer.setTrackingEnabled(false);
+                        faceOverlay.clearFaces();
+                        faceOverlay.setVisibility(View.GONE);
+                        if (cameraController != null && previewView != null) {
+                            cameraController.tapToFocus(previewView.getWidth() / 2f, previewView.getHeight() / 2f);
+                            if (focusIndicatorView != null) {
+                                focusIndicatorView.showTapFocus(previewView.getWidth() / 2f, previewView.getHeight() / 2f);
+                            }
+                        }
+                    } else { // "Face Track ON" / "Eye-AF Lock"
+                        faceDetectionAnalyzer.setTrackingEnabled(true);
+                        faceOverlay.setVisibility(View.VISIBLE);
+                    }
+                }
+                break;
         }
     }
 
     private void handleRecordClick() {
         if (currentAppMode == QMenuController.Mode.PHOTO) {
-            takePhoto();
+            if (selfTimerSeconds > 0) {
+                if (isCountingDown) {
+                    cancelSelfTimer();
+                } else {
+                    startSelfTimerCountdown();
+                }
+            } else {
+                takePhoto();
+            }
         } else if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
             if (timeLapseManager.isRecording()) {
                 timeLapseManager.stop();
@@ -503,6 +613,67 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 recordingController.stopRecording(currentFps);
             } else {
                 recordingController.startRecording();
+            }
+        }
+    }
+
+    private void startSelfTimerCountdown() {
+        if (isCountingDown) return;
+        isCountingDown = true;
+        countdownRemaining = selfTimerSeconds;
+
+        if (tvSelfTimerCountdown != null) {
+            tvSelfTimerCountdown.setText(String.valueOf(countdownRemaining));
+            tvSelfTimerCountdown.setVisibility(View.VISIBLE);
+            animateCountdownTick();
+        }
+
+        countdownRunnable = new Runnable() {
+            @Override
+            public void run() {
+                countdownRemaining--;
+                if (countdownRemaining > 0) {
+                    if (tvSelfTimerCountdown != null) {
+                        tvSelfTimerCountdown.setText(String.valueOf(countdownRemaining));
+                        animateCountdownTick();
+                    }
+                    countdownHandler.postDelayed(this, 1000);
+                } else {
+                    // Countdown complete -> capture photo
+                    isCountingDown = false;
+                    if (tvSelfTimerCountdown != null) {
+                        tvSelfTimerCountdown.setVisibility(View.GONE);
+                    }
+                    takePhoto();
+                }
+            }
+        };
+
+        countdownHandler.postDelayed(countdownRunnable, 1000);
+    }
+
+    private void animateCountdownTick() {
+        if (tvSelfTimerCountdown == null) return;
+        HapticFeedbackManager.getInstance(this).performDialTick(tvSelfTimerCountdown);
+        tvSelfTimerCountdown.setScaleX(1.35f);
+        tvSelfTimerCountdown.setScaleY(1.35f);
+        tvSelfTimerCountdown.setAlpha(0.6f);
+        tvSelfTimerCountdown.animate()
+                .scaleX(1.0f)
+                .scaleY(1.0f)
+                .alpha(1.0f)
+                .setDuration(300)
+                .start();
+    }
+
+    private void cancelSelfTimer() {
+        if (isCountingDown) {
+            isCountingDown = false;
+            if (countdownRunnable != null) {
+                countdownHandler.removeCallbacks(countdownRunnable);
+            }
+            if (tvSelfTimerCountdown != null) {
+                tvSelfTimerCountdown.setVisibility(View.GONE);
             }
         }
     }
@@ -749,6 +920,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     @Override
     protected void onPause() {
         super.onPause();
+        cancelSelfTimer();
         if (sensorController != null) sensorController.stopSensorListening();
     }
 
