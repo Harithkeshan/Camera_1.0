@@ -37,12 +37,17 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
     private boolean autoFocusEnabled = true;
     private boolean manualFocusActive = false;
     private boolean isFrontCamera = false;
-    private boolean trackingEnabled = true;
+    private boolean trackingEnabled = false;
+    private Integer targetedTrackingId = null;
+    private long lastFocusTime = 0;
+    private float lastFocusX = -1f;
+    private float lastFocusY = -1f;
 
     public FaceDetectionAnalyzer() {
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setMinFaceSize(0.15f)
+                .enableTracking()
                 .build();
         this.faceDetector = FaceDetection.getClient(options);
     }
@@ -83,6 +88,18 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         return this.trackingEnabled;
     }
 
+    public void setTargetedTrackingId(Integer id) {
+        this.targetedTrackingId = id;
+    }
+
+    public Integer getTargetedTrackingId() {
+        return this.targetedTrackingId;
+    }
+
+    public void clearTargetedTrackingId() {
+        this.targetedTrackingId = null;
+    }
+
     @Override
     @OptIn(markerClass = ExperimentalGetImage.class)
     public void analyze(@NonNull ImageProxy imageProxy) {
@@ -92,43 +109,63 @@ public class FaceDetectionAnalyzer implements ImageAnalysis.Analyzer {
         }
 
         frameSkipCounter++;
-        // Skip 4 out of 5 frames to save CPU
-        if (frameSkipCounter % 5 != 0) {
+        // Skip 2 out of 3 frames for responsive tracking (~10-15 fps)
+        if (frameSkipCounter % 3 != 0) {
             imageProxy.close();
             return;
         }
 
         android.media.Image mediaImage = imageProxy.getImage();
         if (mediaImage != null) {
-            InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
+            int rotationDegrees = imageProxy.getImageInfo().getRotationDegrees();
+            InputImage image = InputImage.fromMediaImage(mediaImage, rotationDegrees);
             faceDetector.process(image)
                     .addOnSuccessListener(faces -> {
-                        int width = imageProxy.getWidth();
-                        int height = imageProxy.getHeight();
+                        int rot = rotationDegrees;
+                        int width = (rot == 90 || rot == 270) ? imageProxy.getHeight() : imageProxy.getWidth();
+                        int height = (rot == 90 || rot == 270) ? imageProxy.getWidth() : imageProxy.getHeight();
 
                         // 1. Notify listener if any
                         if (listener != null) {
                             listener.onFacesDetected(faces, width, height);
                         }
 
-                        // 2. Update Overlay
+                        // 2. Update Overlay with detected faces
                         if (faceOverlay != null) {
                             faceOverlay.setFaces(faces, width, height, isFrontCamera);
                         }
 
-                        // 3. Handle Auto Focus on first face
+                        // 3. Handle Auto Focus on targeted face, or fallback to first face
                         if (!faces.isEmpty() && autoFocusEnabled && cameraControl != null && !manualFocusActive) {
-                            Face firstFace = faces.get(0);
-                            android.graphics.Rect bounds = firstFace.getBoundingBox();
-                            // ML Kit applies rotation, so bounding box X/Y are in portrait space.
-                            // But imageProxy width/height are raw sensor (landscape).
-                            // Effective: width = imageHeight, height = imageWidth after 90° rotation.
-                            float effectiveW = height; // imageHeight becomes portrait width
-                            float effectiveH = width;  // imageWidth becomes portrait height
-                            tapToFocus(
-                                    bounds.centerX() / effectiveW,
-                                    bounds.centerY() / effectiveH
-                            );
+                            Face targetFace = null;
+                            if (targetedTrackingId != null) {
+                                for (Face f : faces) {
+                                    if (f.getTrackingId() != null && f.getTrackingId().equals(targetedTrackingId)) {
+                                        targetFace = f;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (targetFace == null) {
+                                targetFace = faces.get(0);
+                            }
+
+                            android.graphics.Rect bounds = targetFace.getBoundingBox();
+                            float normX = bounds.centerX() / (float) width;
+                            float normY = bounds.centerY() / (float) height;
+                            float targetX = isFrontCamera ? (1.0f - normX) : normX;
+                            float targetY = normY;
+
+                            long now = System.currentTimeMillis();
+                            float dx = targetX - lastFocusX;
+                            float dy = targetY - lastFocusY;
+                            float distMoved = (float) Math.sqrt(dx * dx + dy * dy);
+                            if (now - lastFocusTime > 1200 || distMoved > 0.12f) {
+                                lastFocusTime = now;
+                                lastFocusX = targetX;
+                                lastFocusY = targetY;
+                                tapToFocus(targetX, targetY);
+                            }
                         }
                     })
                     .addOnFailureListener(e -> {

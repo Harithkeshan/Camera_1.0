@@ -140,20 +140,6 @@ public class CameraController {
         this.bokehProcessor = bokehProcessor;
     }
 
-    public Quality getQuality(int currentMode) {
-        if (currentMode == 0) return Quality.UHD; // 4K 30fps
-        return currentMode < 4 ? Quality.FHD : Quality.HD; // Modes 1, 2, 3 are 1080p, modes 4, 5, 6 are 720p
-    }
-
-    public int getFPS(int currentMode) {
-        switch (currentMode) {
-            case 2: return 24;  // 1080p 24
-            case 3: case 5: return 60;  // 1080p 60 / 720p 60
-            case 6: return 120; // 720p 120
-            default: return 30; // 4K 30 / 1080p 30 / 720p 30
-        }
-    }
-
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     private void discoverBackCameras(ProcessCameraProvider cameraProvider) {
         if (lensesDiscovered) return;
@@ -359,22 +345,6 @@ public class CameraController {
     }
 
     @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
-    public void startCamera(boolean isFrontCamera, int currentMode, StabilizationMode currentStabMode, 
-                            boolean autoFocus, boolean manualFocusActive, boolean flashOn,
-                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
-                            float focusDistance, int kelvinValue) {
-        startCamera(isFrontCamera, getQuality(currentMode), getFPS(currentMode), false, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
-    }
-
-    @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
-    public void startCamera(boolean isFrontCamera, int currentMode, boolean isPhotoMode, StabilizationMode currentStabMode, 
-                            boolean autoFocus, boolean manualFocusActive, boolean flashOn,
-                            int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
-                            float focusDistance, int kelvinValue) {
-        startCamera(isFrontCamera, getQuality(currentMode), getFPS(currentMode), isPhotoMode, currentStabMode, autoFocus, manualFocusActive, flashOn, wbMode, proPanelVisible, currentISO, currentShutterNs, focusDistance, kelvinValue);
-    }
-
-    @OptIn(markerClass = {ExperimentalCamera2Interop.class, ExperimentalGetImage.class})
     public void startCamera(boolean isFrontCamera, Quality targetQuality, int targetFps, boolean isPhotoMode, StabilizationMode currentStabMode, 
                             boolean autoFocus, boolean manualFocusActive, boolean flashOn,
                             int wbMode, boolean proPanelVisible, int currentISO, long currentShutterNs,
@@ -471,6 +441,9 @@ public class CameraController {
 
                 if (bokehProcessor != null) {
                     bokehProcessor.setFrontCamera(isFrontCamera);
+                }
+                if (faceDetectionAnalyzer != null) {
+                    faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
                 }
 
                 imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {

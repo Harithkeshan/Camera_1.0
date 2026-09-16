@@ -44,12 +44,11 @@ public class RecordingController {
         void onSaveComplete(Uri uri, int fps);
         void onMergeComplete(Uri uri, int fps);
         void onError(String message);
+        default void onSegmentFinalized(int totalClips, boolean isFinalStop) {}
     }
 
     private static final int BUFFER_SIZE_BYTES = 1024 * 1024;
     private static final long VIDEO_FRAME_OFFSET_US = 33333;
-    private static final long AUDIO_FRAME_OFFSET_US = 23220;
-    private static final int SAVE_DELAY_MS = 800;
 
     private final Context context;
     private final Callbacks callbacks;
@@ -152,6 +151,11 @@ public class RecordingController {
                     recordedClips.add(Uri.fromFile(currentOutputFile));
                 }
                 android.util.Log.d("RecordingController", "Clip finalized. Total clips: " + recordedClips.size() + ", isFinalStop: " + isFinalStop);
+            } else {
+                android.util.Log.w("RecordingController", "Clip finalized with error: " + finalizeEvent.getError() + ", cause: " + finalizeEvent.getCause());
+                if (currentOutputFile != null && currentOutputFile.exists() && currentOutputFile.length() > 0) {
+                    recordedClips.add(Uri.fromFile(currentOutputFile));
+                }
             }
             recording = null;
             isPaused = false;
@@ -162,6 +166,12 @@ public class RecordingController {
                     saveSingleClip(recordedClips.get(0), pendingFps);
                 } else if (recordedClips.size() > 1) {
                     mergeClips(pendingFps);
+                } else {
+                    if (callbacks != null) callbacks.onError("No video recorded.");
+                }
+            } else {
+                if (callbacks != null) {
+                    callbacks.onSegmentFinalized(recordedClips.size(), false);
                 }
             }
         }
@@ -193,6 +203,30 @@ public class RecordingController {
             if (isFinal && callbacks != null) {
                 callbacks.onSavingStarted();
                 callbacks.onRecordingStopped();
+            }
+        }
+    }
+
+    public void finishSessionImmediately(int currentFps) {
+        if (recording != null) {
+            isFinalStop = true;
+            pendingFps = currentFps;
+            recording.stop();
+            if (callbacks != null) {
+                callbacks.onSavingStarted();
+                callbacks.onRecordingStopped();
+            }
+        } else if (!recordedClips.isEmpty()) {
+            isFinalStop = true;
+            pendingFps = currentFps;
+            if (callbacks != null) {
+                callbacks.onSavingStarted();
+                callbacks.onRecordingStopped();
+            }
+            if (recordedClips.size() == 1) {
+                saveSingleClip(recordedClips.get(0), currentFps);
+            } else {
+                mergeClips(currentFps);
             }
         }
     }
@@ -312,6 +346,16 @@ public class RecordingController {
                     }
                 }
                 firstExtractor.release();
+
+                try {
+                    android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                    mmr.setDataSource(context, recordedClips.get(0));
+                    String rot = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                    if (rot != null) {
+                        muxer.setOrientationHint(Integer.parseInt(rot));
+                    }
+                    mmr.release();
+                } catch (Exception ignored) {}
 
                 muxer.start();
 

@@ -98,7 +98,7 @@ public class QMenuController {
         photoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "OFF")));
         photoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         photoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
-        photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
+        photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
         modeConfigurations.put(Mode.PHOTO, photoTiles);
 
         // 2. VIDEO MODE
@@ -115,7 +115,7 @@ public class QMenuController {
         videoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
         videoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         videoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
-        videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "Face Track ON", List.of("Face Track ON", "Center Point", "OFF")));
+        videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
         modeConfigurations.put(Mode.VIDEO, videoTiles);
 
         // 3. PRO MODE
@@ -142,7 +142,7 @@ public class QMenuController {
         cinemaTiles.add(new TileConfig("lut", "3D Film LUT", R.drawable.ic_film_lut, "Kodak 2383", List.of("Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir", "Natural")));
         cinemaTiles.add(new TileConfig("guide", "Cinema Frame", R.drawable.ic_frame_guide, "2.39:1", List.of("2.39:1 Anamorphic", "16:9 Cinema", "4:3 Full")));
         cinemaTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 24fps", List.of("4K 24fps (Cinema)", "4K 30fps", "1080p 24fps", "1080p 60fps")));
-        cinemaTiles.add(new TileConfig("face_af", "Eye-AF Track", R.drawable.ic_face_eye_af, "Eye-AF Lock", List.of("Eye-AF Lock", "Center Point", "OFF")));
+        cinemaTiles.add(new TileConfig("face_af", "Eye-AF Track", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Eye-AF Lock", "Center Point")));
         cinemaTiles.add(new TileConfig("torch", "Soft Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Soft Light ON")));
         // Page 2
         cinemaTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));

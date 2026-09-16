@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -82,6 +83,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private String currentPhotoRatio = "4:3";
     private String currentVolumeKeyAction = "Shutter / Record";
     private CameraController.StabilizationMode currentStabilizationMode = CameraController.StabilizationMode.STEADY;
+    private boolean isSwitchingCamera = false;
     private int secondsElapsed = 0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private Runnable timerRunnable;
@@ -105,6 +107,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private ExecutorService cameraExecutor;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
+    private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 101;
     private static final String[] REQUIRED_PERMISSIONS = {
             Manifest.permission.CAMERA,
             Manifest.permission.RECORD_AUDIO
@@ -119,6 +122,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         cameraExecutor = Executors.newSingleThreadExecutor();
         faceDetectionAnalyzer = new FaceDetectionAnalyzer();
+        if (faceOverlay != null) {
+            faceDetectionAnalyzer.setUiComponents(faceOverlay, previewView);
+            faceDetectionAnalyzer.setTrackingEnabled(false);
+            faceOverlay.setVisibility(View.GONE);
+        }
         timeLapseManager = new TimeLapseManager(this);
         cinematicBokehProcessor = new CinematicBokehProcessor();
         cinematicBokehProcessor.setCallback((mask, w, h, rot, isFront, aperture) -> {
@@ -153,6 +161,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         if (allPermissionsGranted()) {
             startCameraSource();
+            checkBluetoothPermission();
         } else {
             ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE);
         }
@@ -318,7 +327,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 } else {
                     recordingController.pauseRecording();
                     btnGallery.setImageResource(R.drawable.ic_rec_resume);
-                    stopTimer();
+                    pauseTimer();
                 }
             } else {
                 openLatestMedia();
@@ -349,6 +358,35 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             public boolean onSingleTapConfirmed(MotionEvent e) {
                 float x = e.getX();
                 float y = e.getY();
+
+                // Check if user tapped a face while Tracking AF is active
+                if (faceDetectionAnalyzer != null && faceDetectionAnalyzer.isTrackingEnabled() && faceOverlay != null) {
+                    com.google.mlkit.vision.face.Face tappedFace = faceOverlay.getFaceAt(x, y);
+                    if (tappedFace != null) {
+                        Integer trackingId = tappedFace.getTrackingId();
+                        if (trackingId != null) {
+                            if (trackingId.equals(faceDetectionAnalyzer.getTargetedTrackingId())) {
+                                // Tapping the already locked face unlocks it back to general tracking
+                                faceDetectionAnalyzer.clearTargetedTrackingId();
+                                faceOverlay.setLockedTrackingId(null);
+                                Toast.makeText(MainActivity.this, "Face Lock Cleared (Auto Tracking)", Toast.LENGTH_SHORT).show();
+                            } else {
+                                // Lock onto this specific person
+                                faceDetectionAnalyzer.setTargetedTrackingId(trackingId);
+                                faceOverlay.setLockedTrackingId(trackingId);
+                                Toast.makeText(MainActivity.this, "Locked Focus on Subject", Toast.LENGTH_SHORT).show();
+                            }
+                            HapticFeedbackManager.getInstance(MainActivity.this).performLensSwitch(previewView);
+                            return true;
+                        }
+                    } else if (faceDetectionAnalyzer.getTargetedTrackingId() != null) {
+                        // Tapped empty space while a face was locked -> clear lock
+                        faceDetectionAnalyzer.clearTargetedTrackingId();
+                        faceOverlay.setLockedTrackingId(null);
+                        Toast.makeText(MainActivity.this, "Face Lock Cleared", Toast.LENGTH_SHORT).show();
+                    }
+                }
+
                 if (cameraController != null) {
                     cameraController.tapToFocus(x, y);
                 }
@@ -404,7 +442,26 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         cancelSelfTimer();
         HapticFeedbackManager.getInstance(this).performModeChange(selectedTab);
         this.currentAppMode = mode;
-        if (qMenuController != null) qMenuController.updateMode(mode);
+        if (qMenuController != null) {
+            qMenuController.updateMode(mode);
+            QMenuController.TileConfig faceAfConfig = qMenuController.getTile(mode, "face_af");
+            if (faceAfConfig != null && faceDetectionAnalyzer != null && faceOverlay != null) {
+                if (faceAfConfig.currentValue.contains("OFF") || faceAfConfig.currentValue.contains("Center")) {
+                    faceDetectionAnalyzer.setTrackingEnabled(false);
+                    faceDetectionAnalyzer.clearTargetedTrackingId();
+                    faceOverlay.clearFaces();
+                    faceOverlay.setVisibility(View.GONE);
+                } else {
+                    faceDetectionAnalyzer.setTrackingEnabled(true);
+                    faceOverlay.setVisibility(View.VISIBLE);
+                }
+            } else if (faceDetectionAnalyzer != null && faceOverlay != null) {
+                faceDetectionAnalyzer.setTrackingEnabled(false);
+                faceDetectionAnalyzer.clearTargetedTrackingId();
+                faceOverlay.clearFaces();
+                faceOverlay.setVisibility(View.GONE);
+            }
+        }
 
         // Reset text colors
         tvModePhoto.setTextColor(Color.parseColor("#80FFFFFF"));
@@ -652,10 +709,12 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (faceDetectionAnalyzer != null && faceOverlay != null) {
                     if (newValue.contains("OFF")) {
                         faceDetectionAnalyzer.setTrackingEnabled(false);
+                        faceDetectionAnalyzer.clearTargetedTrackingId();
                         faceOverlay.clearFaces();
                         faceOverlay.setVisibility(View.GONE);
                     } else if (newValue.contains("Center Point")) {
                         faceDetectionAnalyzer.setTrackingEnabled(false);
+                        faceDetectionAnalyzer.clearTargetedTrackingId();
                         faceOverlay.clearFaces();
                         faceOverlay.setVisibility(View.GONE);
                         if (cameraController != null && previewView != null) {
@@ -703,6 +762,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 btnRecord.setImageResource(R.drawable.ic_rec_stop);
             }
         } else {
+            if (isSwitchingCamera) {
+                isSwitchingCamera = false;
+                if (btnFlip != null) btnFlip.setEnabled(true);
+                Toast.makeText(this, "Stopping recording...", Toast.LENGTH_SHORT).show();
+                recordingController.finishSessionImmediately(currentFps);
+                return;
+            }
             if (recordingController.isRecording()) {
                 recordingController.stopRecording(currentFps);
             } else {
@@ -803,6 +869,27 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void toggleCamera() {
+        if (timeLapseManager != null && timeLapseManager.isRecording()) {
+            Toast.makeText(this, "Stop time-lapse before flipping camera", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (isSwitchingCamera) {
+            return;
+        }
+
+        if (recordingController != null && recordingController.isRecording()) {
+            isSwitchingCamera = true;
+            if (btnFlip != null) btnFlip.setEnabled(false);
+            Toast.makeText(this, "Switching camera...", Toast.LENGTH_SHORT).show();
+            recordingController.stopCurrentSegment(currentFps, false);
+            return;
+        }
+
+        performCameraSwitch();
+    }
+
+    private void performCameraSwitch() {
         isFrontCamera = !isFrontCamera;
         if (faceDetectionAnalyzer != null) faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
         if (cinematicBokehProcessor != null) cinematicBokehProcessor.setFrontCamera(isFrontCamera);
@@ -828,6 +915,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 recordingController.setVideoCapture(videoCapture);
                 if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
                     timeLapseManager.bind(control, info, imageCapture);
+                }
+                if (isSwitchingCamera) {
+                    isSwitchingCamera = false;
+                    runOnUiThread(() -> {
+                        if (btnFlip != null) btnFlip.setEnabled(true);
+                    });
+                    recordingController.startRecording();
                 }
             }
 
@@ -860,7 +954,16 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
             @Override
             public void onCameraError(Exception e) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Camera Error: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Camera Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (isSwitchingCamera) {
+                        isSwitchingCamera = false;
+                        if (btnFlip != null) btnFlip.setEnabled(true);
+                        if (recordingController != null && recordingController.hasClips()) {
+                            recordingController.finishSessionImmediately(currentFps);
+                        }
+                    }
+                });
             }
         });
         cameraController.setCinematicBokehProcessor(cinematicBokehProcessor);
@@ -934,7 +1037,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         runOnUiThread(() -> Toast.makeText(this, "Error: " + message, Toast.LENGTH_SHORT).show());
     }
 
+    @Override
+    public void onSegmentFinalized(int totalClips, boolean isFinalStop) {
+        runOnUiThread(() -> {
+            if (!isFinalStop && isSwitchingCamera) {
+                performCameraSwitch();
+            }
+        });
+    }
+
     private void startTimer() {
+        if (timerRunnable != null) {
+            return;
+        }
         timerRunnable = new Runnable() {
             @Override
             public void run() {
@@ -949,10 +1064,15 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         timerHandler.post(timerRunnable);
     }
 
-    private void stopTimer() {
+    private void pauseTimer() {
         if (timerRunnable != null) {
             timerHandler.removeCallbacks(timerRunnable);
+            timerRunnable = null;
         }
+    }
+
+    private void stopTimer() {
+        pauseTimer();
         secondsElapsed = 0;
     }
 
@@ -993,15 +1113,31 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         return true;
     }
 
+    private void checkBluetoothPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH_PERMISSION_REQUEST_CODE);
+            }
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
             if (allPermissionsGranted()) {
                 startCameraSource();
+                checkBluetoothPermission();
             } else {
                 Toast.makeText(this, "Permissions required to use ProCameraApp", Toast.LENGTH_LONG).show();
                 finish();
+            }
+        } else if (requestCode == BLUETOOTH_PERMISSION_REQUEST_CODE) {
+            if (audioDeviceManager != null) {
+                audioDeviceManager.initBluetooth();
+            }
+            if (qMenuController != null) {
+                qMenuController.updateMode(currentAppMode);
             }
         }
     }

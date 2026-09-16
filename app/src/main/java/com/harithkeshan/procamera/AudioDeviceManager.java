@@ -1,6 +1,15 @@
 package com.harithkeshan.procamera;
 
+import android.Manifest;
+import android.bluetooth.BluetoothA2dp;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHeadset;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -9,6 +18,7 @@ import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class AudioDeviceManager {
 
@@ -30,10 +40,15 @@ public class AudioDeviceManager {
     private OnAudioDeviceChangeListener listener;
     private AudioDeviceCallback deviceCallback;
 
+    private BluetoothAdapter bluetoothAdapter;
+    private BluetoothHeadset bluetoothHeadset;
+    private BluetoothA2dp bluetoothA2dp;
+
     public AudioDeviceManager(Context context) {
         this.context = context.getApplicationContext();
         this.audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         setupDeviceCallback();
+        initBluetooth();
     }
 
     public void setOnAudioDeviceChangeListener(OnAudioDeviceChangeListener listener) {
@@ -64,6 +79,60 @@ public class AudioDeviceManager {
         }
     }
 
+    public void initBluetooth() {
+        try {
+            BluetoothManager bm = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
+            if (bm != null) {
+                bluetoothAdapter = bm.getAdapter();
+                if (bluetoothAdapter != null) {
+                    bluetoothAdapter.getProfileProxy(context, new BluetoothProfile.ServiceListener() {
+                        @Override
+                        public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                            if (profile == BluetoothProfile.HEADSET) {
+                                bluetoothHeadset = (BluetoothHeadset) proxy;
+                                Log.d(TAG, "Bluetooth Headset profile connected");
+                                if (listener != null) listener.onAudioDevicesChanged();
+                            } else if (profile == BluetoothProfile.A2DP) {
+                                bluetoothA2dp = (BluetoothA2dp) proxy;
+                                Log.d(TAG, "Bluetooth A2DP profile connected");
+                                if (listener != null) listener.onAudioDevicesChanged();
+                            }
+                        }
+
+                        @Override
+                        public void onServiceDisconnected(int profile) {
+                            if (profile == BluetoothProfile.HEADSET) {
+                                bluetoothHeadset = null;
+                            } else if (profile == BluetoothProfile.A2DP) {
+                                bluetoothA2dp = null;
+                            }
+                        }
+                    }, BluetoothProfile.HEADSET);
+
+                    bluetoothAdapter.getProfileProxy(context, new BluetoothProfile.ServiceListener() {
+                        @Override
+                        public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                            if (profile == BluetoothProfile.A2DP) {
+                                bluetoothA2dp = (BluetoothA2dp) proxy;
+                                Log.d(TAG, "Bluetooth A2DP profile connected");
+                                if (listener != null) listener.onAudioDevicesChanged();
+                            }
+                        }
+
+                        @Override
+                        public void onServiceDisconnected(int profile) {
+                            if (profile == BluetoothProfile.A2DP) {
+                                bluetoothA2dp = null;
+                            }
+                        }
+                    }, BluetoothProfile.A2DP);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to initialize Bluetooth profile proxies: " + e.getMessage());
+        }
+    }
+
     public void setAudioMode(AudioInputMode mode) {
         this.currentMode = mode;
         applyCurrentRouting();
@@ -84,7 +153,7 @@ public class AudioDeviceManager {
             if (currentMode == AudioInputMode.EXTERNAL_BT) {
                 AudioDeviceInfo externalDevice = findExternalInputDevice();
                 if (externalDevice != null) {
-                    Log.d(TAG, "Routing to external audio device: " + externalDevice.getProductName());
+                    Log.d(TAG, "Routing to external audio device: " + getConnectedMicDescription());
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         boolean success = audioManager.setCommunicationDevice(externalDevice);
                         Log.d(TAG, "setCommunicationDevice success: " + success);
@@ -126,14 +195,132 @@ public class AudioDeviceManager {
     public String getConnectedMicDescription() {
         AudioDeviceInfo dev = findExternalInputDevice();
         if (dev == null) return "No Ext Mic";
-        CharSequence name = dev.getProductName();
-        if (name != null && name.length() > 0) {
-            return name.toString();
+
+        if (isBluetoothDevice(dev)) {
+            String btName = getConnectedBluetoothName();
+            if (btName != null && !btName.isEmpty()) {
+                return cleanDeviceName(btName);
+            }
+            CharSequence prodName = dev.getProductName();
+            if (prodName != null && !isNumericOrAddress(prodName.toString())) {
+                return cleanDeviceName(prodName.toString());
+            }
+            return "Bluetooth Mic";
         }
-        if (isUsbDevice(dev)) return "USB / Type-C Mic";
-        if (isBluetoothDevice(dev)) return "Bluetooth Mic";
-        if (dev.getType() == AudioDeviceInfo.TYPE_WIRED_HEADSET) return "Wired Mic (3.5mm)";
+
+        if (isUsbDevice(dev)) {
+            CharSequence prodName = dev.getProductName();
+            if (prodName != null && !isNumericOrAddress(prodName.toString())) {
+                return cleanDeviceName(prodName.toString());
+            }
+            return "USB / Type-C Mic";
+        }
+
+        if (dev.getType() == AudioDeviceInfo.TYPE_WIRED_HEADSET) {
+            return "Wired Mic (3.5mm)";
+        }
+
+        CharSequence prodName = dev.getProductName();
+        if (prodName != null && !isNumericOrAddress(prodName.toString())) {
+            return cleanDeviceName(prodName.toString());
+        }
+
         return "External Mic";
+    }
+
+    private String getConnectedBluetoothName() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                return null;
+            }
+        }
+
+        try {
+            // 1. Try Headset Profile (primary for microphones)
+            if (bluetoothHeadset != null) {
+                List<BluetoothDevice> devices = bluetoothHeadset.getConnectedDevices();
+                if (devices != null && !devices.isEmpty()) {
+                    for (BluetoothDevice dev : devices) {
+                        String name = getDeviceFriendlyName(dev);
+                        if (name != null) return name;
+                    }
+                }
+            }
+
+            // 2. Try A2DP Profile
+            if (bluetoothA2dp != null) {
+                List<BluetoothDevice> devices = bluetoothA2dp.getConnectedDevices();
+                if (devices != null && !devices.isEmpty()) {
+                    for (BluetoothDevice dev : devices) {
+                        String name = getDeviceFriendlyName(dev);
+                        if (name != null) return name;
+                    }
+                }
+            }
+
+            // 3. Fallback to bonded audio devices
+            if (bluetoothAdapter != null && bluetoothAdapter.isEnabled()) {
+                Set<BluetoothDevice> bonded = bluetoothAdapter.getBondedDevices();
+                if (bonded != null) {
+                    for (BluetoothDevice dev : bonded) {
+                        BluetoothClass bc = dev.getBluetoothClass();
+                        if (bc != null) {
+                            int devClass = bc.getDeviceClass();
+                            if (devClass == BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES
+                                    || devClass == BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET
+                                    || devClass == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE
+                                    || devClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO) {
+                                String name = getDeviceFriendlyName(dev);
+                                if (name != null) return name;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (SecurityException ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "Error getting Bluetooth device name: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private String getDeviceFriendlyName(BluetoothDevice device) {
+        if (device == null) return null;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                String alias = device.getAlias();
+                if (alias != null && !alias.isEmpty() && !isNumericOrAddress(alias)) {
+                    return alias;
+                }
+            }
+            String name = device.getName();
+            if (name != null && !name.isEmpty() && !isNumericOrAddress(name)) {
+                return name;
+            }
+        } catch (SecurityException ignored) {
+        }
+        return null;
+    }
+
+    public static boolean isNumericOrAddress(String str) {
+        if (str == null || str.trim().isEmpty()) return true;
+        String trimmed = str.trim();
+        // Plain numbers / long integers (e.g. "281474976710656")
+        if (trimmed.matches("^\\d+$")) return true;
+        // MAC Address (e.g. "00:11:22:33:44:55" or "00-11-22-33-44-55")
+        if (trimmed.matches("^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")) return true;
+        // Hexadecimal string without spaces (e.g. "001122334455AABB" or "0x1234abcd")
+        if (trimmed.matches("^(0x)?[0-9A-Fa-f]{8,}$") && !trimmed.matches(".*[g-zG-Z ].*")) return true;
+        return false;
+    }
+
+    private String cleanDeviceName(String name) {
+        if (name == null) return "External Mic";
+        String trimmed = name.trim();
+        if (trimmed.length() > 18) {
+            return trimmed.substring(0, 15) + "...";
+        }
+        return trimmed;
     }
 
     public List<AudioDeviceInfo> getAvailableInputDevices() {
@@ -193,6 +380,18 @@ public class AudioDeviceManager {
         if (audioManager != null && deviceCallback != null) {
             try {
                 audioManager.unregisterAudioDeviceCallback(deviceCallback);
+            } catch (Exception ignored) {}
+        }
+        if (bluetoothAdapter != null) {
+            try {
+                if (bluetoothHeadset != null) {
+                    bluetoothAdapter.closeProfileProxy(BluetoothProfile.HEADSET, bluetoothHeadset);
+                    bluetoothHeadset = null;
+                }
+                if (bluetoothA2dp != null) {
+                    bluetoothAdapter.closeProfileProxy(BluetoothProfile.A2DP, bluetoothA2dp);
+                    bluetoothA2dp = null;
+                }
             } catch (Exception ignored) {}
         }
     }

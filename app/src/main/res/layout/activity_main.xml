@@ -101,7 +101,8 @@
         <com.harithkeshan.procamera.FaceOverlayView
             android:id="@+id/faceOverlay"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent"
+            android:visibility="gone" />
 
         <com.harithkeshan.procamera.GuidelinesOverlayView
             android:id="@+id/guidelinesOverlay"
