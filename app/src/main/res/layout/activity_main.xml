@@ -98,6 +98,16 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <com.harithkeshan.procamera.FocusPeakingOverlayView
+            android:id="@+id/focusPeakingOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.harithkeshan.procamera.ZebraStripesOverlayView
+            android:id="@+id/zebraStripesOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
         <com.harithkeshan.procamera.FaceOverlayView
             android:id="@+id/faceOverlay"
             android:layout_width="match_parent"
@@ -185,89 +195,303 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- 5. Pro Parameter Ribbon (Transparent overlay on Preview Viewfinder) -->
-    <HorizontalScrollView
+    <!-- 5. Pro Parameter Ribbon (Sits directly on bottom of preview) -->
+    <LinearLayout
         android:id="@+id/proControlsRibbon"
         android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:scrollbars="none"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:layout_marginBottom="8dp"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:background="#99000000"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/previewContainer"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
+        <!-- Group 1: WB & Focus -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:id="@+id/chipWB"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView android:id="@+id/chipISO" style="@style/HudChip" android:text="ISO 100" android:layout_marginEnd="6dp" />
-            <TextView android:id="@+id/chipShutter" style="@style/HudChip" android:text="1/50s" android:layout_marginEnd="6dp" />
-            <TextView android:id="@+id/chipWB" style="@style/HudChip" android:text="WB 5600K" android:layout_marginEnd="6dp" />
-            <TextView android:id="@+id/chipFocus" style="@style/HudChip" android:text="AF AUTO" android:layout_marginEnd="6dp" />
-            <TextView android:id="@+id/chipEV" style="@style/HudChip" android:text="EV 0.0" android:layout_marginEnd="6dp" />
-            <TextView android:id="@+id/chipLUT" style="@style/HudChip" android:text="LUT: NATURAL" />
-
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvWbTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="WB"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvWbValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
-    </HorizontalScrollView>
 
-    <!-- 6. Mode Switcher Carousel Bar + Fn Trigger (Fixed Position below Preview) -->
-    <LinearLayout
-        android:id="@+id/modeSwitcherBar"
+        <LinearLayout
+            android:id="@+id/chipFocus"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvFocusTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="F"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvFocusValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Divider 1 -->
+        <View
+            android:layout_width="1dp"
+            android:layout_height="26dp"
+            android:background="#33FFFFFF" />
+
+        <!-- Group 2: S & ISO -->
+        <LinearLayout
+            android:id="@+id/chipShutter"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvShutterTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="S"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvShutterValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/chipISO"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvIsoTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ISO"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvIsoValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="AUTO"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Divider 2 -->
+        <View
+            android:layout_width="1dp"
+            android:layout_height="26dp"
+            android:background="#33FFFFFF" />
+
+        <!-- Group 3: EV & LENS -->
+        <LinearLayout
+            android:id="@+id/chipEV"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvEvTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="EV"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvEvValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/chipLens"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless">
+            <TextView
+                android:id="@+id/tvLensTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="LENS"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvLensValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="WIDE"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- 6. Mode Switcher Bar / Pro Wheel Container -->
+    <FrameLayout
+        android:id="@+id/modeOrWheelContainer"
         android:layout_width="0dp"
-        android:layout_height="42dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="10dp"
-        android:paddingEnd="12dp"
+        android:layout_height="48dp"
         android:background="#000000"
         android:layout_marginTop="8dp"
         app:layout_constraintTop_toBottomOf="@id/previewContainer"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Fn Badge Button -->
-        <ImageButton
-            android:id="@+id/btnFn"
-            android:layout_width="38dp"
-            android:layout_height="30dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_fn_badge"
-            android:scaleType="fitCenter"
-            android:contentDescription="Fn Quick Menu" />
-
-        <!-- Scrollable Mode Carousel -->
-        <HorizontalScrollView
-            android:id="@+id/modeScrollView"
-            android:layout_width="0dp"
+        <!-- Mode Carousel Bar -->
+        <LinearLayout
+            android:id="@+id/modeSwitcherBar"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:scrollbars="none">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="12dp">
 
-            <LinearLayout
-                android:id="@+id/modeTabsLayout"
-                android:layout_width="wrap_content"
+            <!-- Fn Badge Button -->
+            <ImageButton
+                android:id="@+id/btnFn"
+                android:layout_width="38dp"
+                android:layout_height="30dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_fn_badge"
+                android:scaleType="fitCenter"
+                android:contentDescription="Fn Quick Menu" />
+
+            <!-- Scrollable Mode Carousel -->
+            <HorizontalScrollView
+                android:id="@+id/modeScrollView"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:layout_weight="1"
+                android:scrollbars="none">
 
-                <TextView android:id="@+id/tvModePhoto" style="@style/CameraModeTab" android:text="PHOTO" />
-                <TextView android:id="@+id/tvModeVideo" style="@style/CameraModeTab" android:text="VIDEO" android:textColor="@color/brand_amber" />
-                <TextView android:id="@+id/tvModePro" style="@style/CameraModeTab" android:text="PRO" />
-                <TextView android:id="@+id/tvModeCinema" style="@style/CameraModeTab" android:text="CINEMA" />
-                <TextView android:id="@+id/tvModeSlowMo" style="@style/CameraModeTab" android:text="SLO-MO" />
-                <TextView android:id="@+id/tvModeLapse" style="@style/CameraModeTab" android:text="TIMELAPSE" />
+                <LinearLayout
+                    android:id="@+id/modeTabsLayout"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
-            </LinearLayout>
-        </HorizontalScrollView>
+                    <TextView android:id="@+id/tvModePhoto" style="@style/CameraModeTab" android:text="PHOTO" />
+                    <TextView android:id="@+id/tvModeVideo" style="@style/CameraModeTab" android:text="VIDEO" android:textColor="@color/brand_amber" />
+                    <TextView android:id="@+id/tvModePro" style="@style/CameraModeTab" android:text="PRO" />
+                    <TextView android:id="@+id/tvModeCinema" style="@style/CameraModeTab" android:text="CINEMA" />
+                    <TextView android:id="@+id/tvModeSlowMo" style="@style/CameraModeTab" android:text="SLO-MO" />
+                    <TextView android:id="@+id/tvModeLapse" style="@style/CameraModeTab" android:text="TIMELAPSE" />
 
-    </LinearLayout>
+                </LinearLayout>
+            </HorizontalScrollView>
+
+        </LinearLayout>
+
+        <!-- Pro Interactive Dial Wheel Ribbon -->
+        <LinearLayout
+            android:id="@+id/proWheelBar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:background="#000000"
+            android:visibility="gone">
+
+            <!-- Auto (A) Toggle Button -->
+            <TextView
+                android:id="@+id/btnAutoToggle"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:background="@drawable/bg_pro_auto_active"
+                android:text="A"
+                android:textColor="#000000"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <!-- Pro Wheel Slider -->
+            <com.harithkeshan.procamera.ProWheelView
+                android:id="@+id/proWheelView"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp" />
+
+        </LinearLayout>
+
+    </FrameLayout>
 
     <!-- 7. Solid Bottom Hardware Deck -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -277,7 +501,7 @@
         android:background="#000000"
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
-        app:layout_constraintTop_toBottomOf="@id/modeSwitcherBar"
+        app:layout_constraintTop_toBottomOf="@id/modeOrWheelContainer"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">

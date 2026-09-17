@@ -35,6 +35,8 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.imageview.ShapeableImageView;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,6 +48,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private CinematicBokehOverlayView bokehOverlay;
     private GuidelinesOverlayView guidelinesOverlay;
     private CinematicLutOverlayView lutOverlay;
+    private FocusPeakingOverlayView focusPeakingOverlay;
+    private ZebraStripesOverlayView zebraStripesOverlay;
     private FocusIndicatorView focusIndicatorView;
 
     // Top Status / Telemetry Views
@@ -64,8 +68,25 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     // Mode Carousel & Fn
     private ImageButton btnFn;
     private TextView tvModePhoto, tvModeVideo, tvModePro, tvModeCinema, tvModeSlowMo, tvModeLapse;
+    // Pro Mode Ribbon & Wheel Controls
     private View proControlsRibbon;
-    private TextView chipISO, chipShutter, chipWB, chipFocus, chipEV, chipLUT;
+    private View modeSwitcherBar;
+    private View proWheelBar;
+    private TextView btnAutoToggle;
+    private ProWheelView proWheelView;
+
+    private View chipWB, chipFocus, chipShutter, chipISO, chipEV, chipLens;
+    private TextView tvWbTitle, tvWbValue;
+    private TextView tvFocusTitle, tvFocusValue;
+    private TextView tvShutterTitle, tvShutterValue;
+    private TextView tvIsoTitle, tvIsoValue;
+    private TextView tvEvTitle, tvEvValue;
+    private TextView tvLensTitle, tvLensValue;
+
+    private enum ProSetting {
+        NONE, WB, FOCUS, SHUTTER, ISO, EV, LENS
+    }
+    private ProSetting activeProSetting = ProSetting.NONE;
 
     // Q-Menu Container & Controller
     private View qmenuView;
@@ -140,12 +161,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         initControllers();
         setupListeners();
         setupModeCarousel();
+        setupProControls();
         updateGalleryThumbnail();
 
         // Handle Back Press
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (proWheelBar != null && proWheelBar.getVisibility() == View.VISIBLE) {
+                    dismissProWheel();
+                    return;
+                }
                 if (qMenuController != null && qMenuController.isVisible()) {
                     qMenuController.hide();
                     return;
@@ -176,6 +202,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         if (lutOverlay != null && previewView != null) {
             lutOverlay.setTargetPreviewView(previewView);
         }
+        focusPeakingOverlay = findViewById(R.id.focusPeakingOverlay);
+        zebraStripesOverlay = findViewById(R.id.zebraStripesOverlay);
         focusIndicatorView = findViewById(R.id.focusIndicatorView);
         tvSelfTimerCountdown = findViewById(R.id.tvSelfTimerCountdown);
 
@@ -210,13 +238,35 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         tvModeSlowMo = findViewById(R.id.tvModeSlowMo);
         tvModeLapse = findViewById(R.id.tvModeLapse);
 
+        modeSwitcherBar = findViewById(R.id.modeSwitcherBar);
+        proWheelBar = findViewById(R.id.proWheelBar);
+        btnAutoToggle = findViewById(R.id.btnAutoToggle);
+        proWheelView = findViewById(R.id.proWheelView);
+
         proControlsRibbon = findViewById(R.id.proControlsRibbon);
-        chipISO = findViewById(R.id.chipISO);
-        chipShutter = findViewById(R.id.chipShutter);
         chipWB = findViewById(R.id.chipWB);
+        tvWbTitle = findViewById(R.id.tvWbTitle);
+        tvWbValue = findViewById(R.id.tvWbValue);
+
         chipFocus = findViewById(R.id.chipFocus);
+        tvFocusTitle = findViewById(R.id.tvFocusTitle);
+        tvFocusValue = findViewById(R.id.tvFocusValue);
+
+        chipShutter = findViewById(R.id.chipShutter);
+        tvShutterTitle = findViewById(R.id.tvShutterTitle);
+        tvShutterValue = findViewById(R.id.tvShutterValue);
+
+        chipISO = findViewById(R.id.chipISO);
+        tvIsoTitle = findViewById(R.id.tvIsoTitle);
+        tvIsoValue = findViewById(R.id.tvIsoValue);
+
         chipEV = findViewById(R.id.chipEV);
-        chipLUT = findViewById(R.id.chipLUT);
+        tvEvTitle = findViewById(R.id.tvEvTitle);
+        tvEvValue = findViewById(R.id.tvEvValue);
+
+        chipLens = findViewById(R.id.chipLens);
+        tvLensTitle = findViewById(R.id.tvLensTitle);
+        tvLensValue = findViewById(R.id.tvLensValue);
 
         qmenuView = findViewById(R.id.qmenuView);
         dimOverlay = findViewById(R.id.dimOverlay);
@@ -387,6 +437,12 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     }
                 }
 
+                // Dismiss Pro Wheel if active
+                if (proWheelBar != null && proWheelBar.getVisibility() == View.VISIBLE) {
+                    dismissProWheel();
+                    return true;
+                }
+
                 if (cameraController != null) {
                     cameraController.tapToFocus(x, y);
                 }
@@ -422,11 +478,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         if (cameraController != null) {
             cameraController.setZoom(zoomRatio);
         }
-        btnZoom05.setTextColor(Color.WHITE);
-        btnZoom1.setTextColor(Color.WHITE);
-        btnZoom2.setTextColor(Color.WHITE);
-        btnZoom3.setTextColor(Color.WHITE);
-        selectedBtn.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        if (btnZoom05 != null) btnZoom05.setTextColor(Color.WHITE);
+        if (btnZoom1 != null) btnZoom1.setTextColor(Color.WHITE);
+        if (btnZoom2 != null) btnZoom2.setTextColor(Color.WHITE);
+        if (btnZoom3 != null) btnZoom3.setTextColor(Color.WHITE);
+        if (selectedBtn != null) {
+            selectedBtn.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        }
+        if (tvLensValue != null) {
+            if (zoomRatio < 0.9f) tvLensValue.setText("UW");
+            else if (zoomRatio <= 1.5f) tvLensValue.setText("WIDE");
+            else if (zoomRatio <= 2.5f) tvLensValue.setText("TELE");
+            else tvLensValue.setText("TELE 3x");
+        }
     }
 
     private void setupModeCarousel() {
@@ -488,8 +552,44 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
             if (isEnteringPro) {
                 proControlsRibbon.setVisibility(View.VISIBLE);
+                if (zoomButtons != null) {
+                    zoomButtons.setVisibility(View.GONE);
+                }
+                updateProChipsHighlight();
+                if (qMenuController != null && cameraController != null) {
+                    if (cameraController.getFocusPeakingProcessor() != null) {
+                        QMenuController.TileConfig peakTile = qMenuController.getTile(QMenuController.Mode.PRO, "peaking");
+                        if (peakTile != null) {
+                            cameraController.getFocusPeakingProcessor().setPeakingMode(peakTile.currentValue);
+                        }
+                    }
+                    if (cameraController.getZebraStripesProcessor() != null) {
+                        QMenuController.TileConfig zebraTile = qMenuController.getTile(QMenuController.Mode.PRO, "zebra");
+                        if (zebraTile != null) {
+                            cameraController.getZebraStripesProcessor().setZebraMode(zebraTile.currentValue);
+                        }
+                    }
+                }
             } else {
                 proControlsRibbon.setVisibility(View.GONE);
+                if (zoomButtons != null) {
+                    zoomButtons.setVisibility(View.VISIBLE);
+                }
+                dismissProWheel();
+                if (cameraController != null) {
+                    if (cameraController.getFocusPeakingProcessor() != null) {
+                        cameraController.getFocusPeakingProcessor().setPeakingMode("OFF");
+                    }
+                    if (cameraController.getZebraStripesProcessor() != null) {
+                        cameraController.getZebraStripesProcessor().setZebraMode("OFF");
+                    }
+                }
+                if (focusPeakingOverlay != null) {
+                    focusPeakingOverlay.clear();
+                }
+                if (zebraStripesOverlay != null) {
+                    zebraStripesOverlay.clear();
+                }
             }
         }
 
@@ -522,6 +622,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         } else if (mode == QMenuController.Mode.TIMELAPSE) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText("4K 1s");
+        } else if (mode == QMenuController.Mode.PRO) {
+            btnRecord.setImageResource(R.drawable.ic_rec_idle);
+            String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+            chipResFps.setText(cleanRes + " " + currentFps + "fps");
         } else {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText(currentResolution + " " + currentFps);
@@ -582,8 +686,41 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "res_fps":
-                currentResolution = newValue;
-                chipResFps.setText(newValue);
+                if (newValue.contains("4K")) {
+                    currentResolution = "4K UHD";
+                } else if (newValue.contains("720p") || newValue.contains("HD")) {
+                    currentResolution = "720p HD";
+                } else {
+                    currentResolution = "1080p FHD";
+                }
+
+                if (newValue.contains("120")) {
+                    currentFps = 120;
+                } else if (newValue.contains("60")) {
+                    currentFps = 60;
+                } else if (newValue.contains("24")) {
+                    currentFps = 24;
+                } else {
+                    currentFps = 30;
+                }
+
+                if (cameraController != null && cameraController.getCapabilityManager() != null) {
+                    DeviceCapabilityManager caps = cameraController.getCapabilityManager();
+                    if (!caps.isFpsSupportedForResolution(currentResolution, currentFps + " FPS")) {
+                        String fallback = caps.getFallbackFpsForResolution(currentResolution, currentFps + " FPS");
+                        if (fallback.contains("60")) currentFps = 60;
+                        else if (fallback.contains("30")) currentFps = 30;
+                        else if (fallback.contains("24")) currentFps = 24;
+                        else if (fallback.contains("120")) currentFps = 120;
+                    }
+                }
+
+                if (qMenuController != null) {
+                    qMenuController.setSelectedResolution(currentResolution);
+                }
+
+                String cleanResStr = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+                chipResFps.setText(cleanResStr + " " + currentFps + "fps");
                 startCameraSource();
                 break;
             case "guide":
@@ -658,7 +795,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else if (newValue.contains("Log")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.CINE_LOG, 1.0f);
                     else if (newValue.contains("Noir") || newValue.contains("Mono")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.MONOCHROME_NOIR, 1.0f);
                     else lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
-                    chipLUT.setText("LUT: " + newValue.toUpperCase());
                 }
                 break;
             case "aperture":
@@ -727,6 +863,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                         faceDetectionAnalyzer.setTrackingEnabled(true);
                         faceOverlay.setVisibility(View.VISIBLE);
                     }
+                }
+                break;
+            case "peaking":
+                if (cameraController != null && cameraController.getFocusPeakingProcessor() != null) {
+                    cameraController.getFocusPeakingProcessor().setPeakingMode(newValue);
+                    if (cameraController.isFocusAuto() && !newValue.contains("OFF")) {
+                        Toast.makeText(this, "Focus Peaking active (visible when Focus is in Manual)", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                break;
+            case "zebra":
+                if (cameraController != null && cameraController.getZebraStripesProcessor() != null) {
+                    cameraController.getZebraStripesProcessor().setZebraMode(newValue);
                 }
                 break;
             case "ois":
@@ -967,6 +1116,18 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         });
         cameraController.setCinematicBokehProcessor(cinematicBokehProcessor);
+        cameraController.setFocusPeakingOverlay(focusPeakingOverlay);
+        cameraController.setZebraStripesOverlay(zebraStripesOverlay);
+        if (qMenuController != null && currentAppMode == QMenuController.Mode.PRO) {
+            QMenuController.TileConfig peakTile = qMenuController.getTile(QMenuController.Mode.PRO, "peaking");
+            if (peakTile != null && cameraController.getFocusPeakingProcessor() != null) {
+                cameraController.getFocusPeakingProcessor().setPeakingMode(peakTile.currentValue);
+            }
+            QMenuController.TileConfig zebraTile = qMenuController.getTile(QMenuController.Mode.PRO, "zebra");
+            if (zebraTile != null && cameraController.getZebraStripesProcessor() != null) {
+                cameraController.getZebraStripesProcessor().setZebraMode(zebraTile.currentValue);
+            }
+        }
         if (uiPanelController != null) {
             cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
         }
@@ -1180,6 +1341,384 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    // ── Pro Mode Setting Ribbon & Interactive Dial Wheel Logic ──
+
+    private void setupProControls() {
+        if (proWheelView == null) return;
+
+        if (chipWB != null) chipWB.setOnClickListener(v -> toggleProSetting(ProSetting.WB));
+        if (chipFocus != null) chipFocus.setOnClickListener(v -> toggleProSetting(ProSetting.FOCUS));
+        if (chipShutter != null) chipShutter.setOnClickListener(v -> toggleProSetting(ProSetting.SHUTTER));
+        if (chipISO != null) chipISO.setOnClickListener(v -> toggleProSetting(ProSetting.ISO));
+        if (chipEV != null) chipEV.setOnClickListener(v -> toggleProSetting(ProSetting.EV));
+        if (chipLens != null) chipLens.setOnClickListener(v -> toggleProSetting(ProSetting.LENS));
+
+        if (btnAutoToggle != null) {
+            btnAutoToggle.setOnClickListener(v -> handleProAutoToggle());
+        }
+
+        proWheelView.setOnValueChangeListener((index, value, isUserInteraction) -> {
+            if (!isUserInteraction) return;
+            handleProWheelChange(index, value);
+        });
+    }
+
+    private void toggleProSetting(ProSetting setting) {
+        HapticFeedbackManager.getInstance(this).performDialTick(proWheelBar);
+        if (activeProSetting == setting) {
+            dismissProWheel();
+            return;
+        }
+
+        // Interlock: EV is disabled if either ISO or Shutter is set to Manual
+        if (setting == ProSetting.EV) {
+            if (cameraController != null && (!cameraController.isIsoAuto() || !cameraController.isShutterAuto())) {
+                Toast.makeText(this, "EV is disabled when ISO or Shutter is set to Manual", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+
+        activeProSetting = setting;
+        updateProChipsHighlight();
+
+        if (modeSwitcherBar != null) modeSwitcherBar.setVisibility(View.GONE);
+        if (proWheelBar != null) proWheelBar.setVisibility(View.VISIBLE);
+
+        switch (setting) {
+            case WB:
+                if (btnAutoToggle != null) {
+                    btnAutoToggle.setVisibility(View.VISIBLE);
+                    updateAutoBtnAppearance(cameraController != null && cameraController.isWbAuto());
+                }
+                List<String> wbValues = generateKelvinList();
+                int wbIndex = wbValues.indexOf(tvWbValue != null ? tvWbValue.getText().toString() : "5500K");
+                if (wbIndex < 0) wbIndex = wbValues.indexOf("5500K");
+                proWheelView.setItems(wbValues, Math.max(0, wbIndex));
+                break;
+
+            case FOCUS:
+                if (btnAutoToggle != null) {
+                    btnAutoToggle.setVisibility(View.VISIBLE);
+                    updateAutoBtnAppearance(cameraController != null && cameraController.isFocusAuto());
+                }
+                List<String> focusValues = generateFocusList();
+                int fIndex = focusValues.indexOf(tvFocusValue != null ? tvFocusValue.getText().toString() : "0.00");
+                if (fIndex < 0) fIndex = 0;
+                proWheelView.setItems(focusValues, Math.max(0, fIndex));
+                break;
+
+            case SHUTTER:
+                if (btnAutoToggle != null) {
+                    btnAutoToggle.setVisibility(View.VISIBLE);
+                    updateAutoBtnAppearance(cameraController != null && cameraController.isShutterAuto());
+                }
+                List<String> shutterValues = generateShutterList();
+                int sIndex = shutterValues.indexOf(tvShutterValue != null ? tvShutterValue.getText().toString() : "1/50");
+                if (sIndex < 0) sIndex = shutterValues.indexOf("1/50");
+                proWheelView.setItems(shutterValues, Math.max(0, sIndex));
+                break;
+
+            case ISO:
+                if (btnAutoToggle != null) {
+                    btnAutoToggle.setVisibility(View.VISIBLE);
+                    updateAutoBtnAppearance(cameraController != null && cameraController.isIsoAuto());
+                }
+                List<String> isoValues = generateIsoList();
+                int isoIndex = isoValues.indexOf(tvIsoValue != null ? tvIsoValue.getText().toString() : "100");
+                if (isoIndex < 0) isoIndex = isoValues.indexOf("100");
+                proWheelView.setItems(isoValues, Math.max(0, isoIndex));
+                break;
+
+            case EV:
+                if (btnAutoToggle != null) btnAutoToggle.setVisibility(View.GONE);
+                List<String> evValues = generateEvList();
+                String curEv = tvEvValue != null ? tvEvValue.getText().toString() : "0";
+                if (curEv.equals("0")) curEv = "0.0";
+                int evIndex = evValues.indexOf(curEv);
+                if (evIndex < 0) evIndex = evValues.indexOf("0.0");
+                proWheelView.setItems(evValues, Math.max(0, evIndex));
+                break;
+
+            case LENS:
+                if (btnAutoToggle != null) btnAutoToggle.setVisibility(View.GONE);
+                List<String> lensValues = generateLensList();
+                float currentZoom = (cameraController != null) ? cameraController.getCurrentZoom() : 1.0f;
+                int lensIndex = 0;
+                for (int i = 0; i < lensValues.size(); i++) {
+                    String lv = lensValues.get(i);
+                    if (currentZoom < 0.9f && lv.contains("0.6")) { lensIndex = i; break; }
+                    if (currentZoom >= 0.9f && currentZoom < 1.8f && lv.contains("1.0")) { lensIndex = i; break; }
+                    if (currentZoom >= 1.8f && currentZoom < 2.8f && lv.contains("2.0")) { lensIndex = i; break; }
+                    if (currentZoom >= 2.8f && lv.contains("3.0")) { lensIndex = i; break; }
+                }
+                proWheelView.setItems(lensValues, Math.max(0, lensIndex));
+                break;
+
+            default:
+                dismissProWheel();
+                break;
+        }
+    }
+
+    private void dismissProWheel() {
+        activeProSetting = ProSetting.NONE;
+        if (proWheelBar != null) proWheelBar.setVisibility(View.GONE);
+        if (modeSwitcherBar != null) modeSwitcherBar.setVisibility(View.VISIBLE);
+        updateProChipsHighlight();
+    }
+
+    private void updateAutoBtnAppearance(boolean isAuto) {
+        if (btnAutoToggle == null) return;
+        if (isAuto) {
+            btnAutoToggle.setBackgroundResource(R.drawable.bg_pro_auto_active);
+            btnAutoToggle.setTextColor(Color.BLACK);
+        } else {
+            btnAutoToggle.setBackgroundResource(R.drawable.bg_pro_auto_inactive);
+            btnAutoToggle.setTextColor(Color.WHITE);
+        }
+    }
+
+    private void handleProAutoToggle() {
+        HapticFeedbackManager.getInstance(this).performDialTick(btnAutoToggle);
+
+        switch (activeProSetting) {
+            case WB:
+                if (cameraController != null) cameraController.setWbKelvin(true, 5500);
+                if (tvWbValue != null) tvWbValue.setText("AUTO");
+                updateAutoBtnAppearance(true);
+                updateProChipsHighlight();
+                break;
+
+            case FOCUS:
+                if (cameraController != null) cameraController.setFocusDistance(true, 0.0f);
+                if (tvFocusValue != null) tvFocusValue.setText("AUTO");
+                updateAutoBtnAppearance(true);
+                updateProChipsHighlight();
+                break;
+
+            case SHUTTER:
+                if (cameraController != null) cameraController.setShutter(true, 20_000_000L);
+                if (tvShutterValue != null) tvShutterValue.setText("AUTO");
+                updateAutoBtnAppearance(true);
+                syncEvInterlock();
+                updateProChipsHighlight();
+                break;
+
+            case ISO:
+                if (cameraController != null) cameraController.setIso(true, 100);
+                if (tvIsoValue != null) tvIsoValue.setText("AUTO");
+                updateAutoBtnAppearance(true);
+                syncEvInterlock();
+                updateProChipsHighlight();
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    private void handleProWheelChange(int index, String value) {
+        updateAutoBtnAppearance(false);
+
+        switch (activeProSetting) {
+            case WB:
+                try {
+                    int kelvin = Integer.parseInt(value.replace("K", "").trim());
+                    if (cameraController != null) cameraController.setWbKelvin(false, kelvin);
+                } catch (Exception ignored) {}
+                if (tvWbValue != null) tvWbValue.setText(value);
+                updateProChipsHighlight();
+                break;
+
+            case FOCUS:
+                try {
+                    float dist = Float.parseFloat(value.trim());
+                    if (cameraController != null) cameraController.setFocusDistance(false, dist);
+                } catch (Exception ignored) {}
+                if (tvFocusValue != null) tvFocusValue.setText(value);
+                updateProChipsHighlight();
+                break;
+
+            case SHUTTER:
+                long ns = parseShutterToNs(value);
+                if (cameraController != null) cameraController.setShutter(false, ns);
+                if (tvShutterValue != null) tvShutterValue.setText(value);
+                syncEvInterlock();
+                updateProChipsHighlight();
+                break;
+
+            case ISO:
+                try {
+                    int iso = Integer.parseInt(value.trim());
+                    if (cameraController != null) cameraController.setIso(false, iso);
+                } catch (Exception ignored) {}
+                if (tvIsoValue != null) tvIsoValue.setText(value);
+                syncEvInterlock();
+                updateProChipsHighlight();
+                break;
+
+            case EV:
+                try {
+                    float evFloat = Float.parseFloat(value.trim());
+                    int evIndex = Math.round(evFloat / 0.3333f);
+                    if (cameraController != null) cameraController.setExposureCompensation(evIndex);
+                } catch (Exception ignored) {}
+                if (tvEvValue != null) tvEvValue.setText(value.equals("0.0") ? "0" : value);
+                updateProChipsHighlight();
+                break;
+
+            case LENS:
+                if (tvLensValue != null) tvLensValue.setText(value);
+                applyLensSelection(value);
+                updateProChipsHighlight();
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    private void syncEvInterlock() {
+        boolean bothAuto = (cameraController == null || (cameraController.isIsoAuto() && cameraController.isShutterAuto()));
+        if (chipEV != null) {
+            if (bothAuto) {
+                chipEV.setAlpha(1.0f);
+                if (tvEvValue != null && tvEvValue.getText().toString().equals("--")) {
+                    tvEvValue.setText("0");
+                }
+            } else {
+                chipEV.setAlpha(0.35f);
+                if (tvEvValue != null) tvEvValue.setText("--");
+                if (activeProSetting == ProSetting.EV) {
+                    dismissProWheel();
+                }
+            }
+        }
+    }
+
+    private void updateProChipsHighlight() {
+        int amberColor = ContextCompat.getColor(this, R.color.brand_amber);
+        int whiteColor = Color.WHITE;
+
+        // WB
+        boolean isWbManual = (cameraController != null && !cameraController.isWbAuto());
+        boolean isWbActive = (activeProSetting == ProSetting.WB);
+        if (tvWbTitle != null) tvWbTitle.setTextColor((isWbActive || isWbManual) ? amberColor : whiteColor);
+        if (tvWbValue != null) tvWbValue.setTextColor((isWbActive || isWbManual) ? amberColor : whiteColor);
+
+        // Focus
+        boolean isFocusManual = (cameraController != null && !cameraController.isFocusAuto());
+        boolean isFocusActive = (activeProSetting == ProSetting.FOCUS);
+        if (tvFocusTitle != null) tvFocusTitle.setTextColor((isFocusActive || isFocusManual) ? amberColor : whiteColor);
+        if (tvFocusValue != null) tvFocusValue.setTextColor((isFocusActive || isFocusManual) ? amberColor : whiteColor);
+
+        // Shutter
+        boolean isShutterManual = (cameraController != null && !cameraController.isShutterAuto());
+        boolean isShutterActive = (activeProSetting == ProSetting.SHUTTER);
+        if (tvShutterTitle != null) tvShutterTitle.setTextColor((isShutterActive || isShutterManual) ? amberColor : whiteColor);
+        if (tvShutterValue != null) tvShutterValue.setTextColor((isShutterActive || isShutterManual) ? amberColor : whiteColor);
+
+        // ISO
+        boolean isIsoManual = (cameraController != null && !cameraController.isIsoAuto());
+        boolean isIsoActive = (activeProSetting == ProSetting.ISO);
+        if (tvIsoTitle != null) tvIsoTitle.setTextColor((isIsoActive || isIsoManual) ? amberColor : whiteColor);
+        if (tvIsoValue != null) tvIsoValue.setTextColor((isIsoActive || isIsoManual) ? amberColor : whiteColor);
+
+        // EV
+        boolean isEvNonZero = tvEvValue != null && !tvEvValue.getText().toString().equals("0") && !tvEvValue.getText().toString().equals("--");
+        boolean isEvActive = (activeProSetting == ProSetting.EV);
+        if (tvEvTitle != null) tvEvTitle.setTextColor((isEvActive || isEvNonZero) ? amberColor : whiteColor);
+        if (tvEvValue != null) tvEvValue.setTextColor((isEvActive || isEvNonZero) ? amberColor : whiteColor);
+
+        // Lens
+        boolean isLensActive = (activeProSetting == ProSetting.LENS);
+        if (tvLensTitle != null) tvLensTitle.setTextColor(isLensActive ? amberColor : whiteColor);
+        if (tvLensValue != null) tvLensValue.setTextColor(isLensActive ? amberColor : whiteColor);
+    }
+
+    private List<String> generateIsoList() {
+        return List.of("50", "100", "125", "160", "200", "250", "320", "400", "500", "640", "800", "1000", "1250", "1600", "2000", "2500", "3200", "6400");
+    }
+
+    private List<String> generateShutterList() {
+        return List.of("1/8000", "1/4000", "1/2000", "1/1000", "1/500", "1/250", "1/160", "1/125", "1/100", "1/60", "1/50", "1/30", "1/25", "1/15", "1/8", "1/4", "1/2", "1\"", "2\"", "4\"");
+    }
+
+    private long parseShutterToNs(String shutterStr) {
+        try {
+            if (shutterStr.contains("\"")) {
+                long sec = Long.parseLong(shutterStr.replace("\"", "").trim());
+                return sec * 1_000_000_000L;
+            }
+            if (shutterStr.startsWith("1/")) {
+                long denom = Long.parseLong(shutterStr.replace("1/", "").trim());
+                return 1_000_000_000L / denom;
+            }
+        } catch (Exception ignored) {}
+        return 20_000_000L; // default 1/50s
+    }
+
+    private List<String> generateKelvinList() {
+        List<String> list = new ArrayList<>();
+        for (int k = 2500; k <= 8000; k += 100) {
+            list.add(k + "K");
+        }
+        return list;
+    }
+
+    private List<String> generateFocusList() {
+        List<String> list = new ArrayList<>();
+        for (int i = 0; i <= 40; i++) {
+            list.add(String.format(java.util.Locale.US, "%.2f", i * 0.025f));
+        }
+        return list;
+    }
+
+    private List<String> generateEvList() {
+        return List.of("-3.0", "-2.7", "-2.3", "-2.0", "-1.7", "-1.3", "-1.0", "-0.7", "-0.3", "0.0", "+0.3", "+0.7", "+1.0", "+1.3", "+1.7", "+2.0", "+2.3", "+2.7", "+3.0");
+    }
+
+    private List<String> generateLensList() {
+        List<String> list = new ArrayList<>();
+        if (cameraController != null && cameraController.getCapabilityManager() != null) {
+            DeviceCapabilityManager caps = cameraController.getCapabilityManager();
+            if (caps.hasUltraWide()) {
+                list.add("UW (0.6x)");
+            }
+            list.add("WIDE (1.0x)");
+            if (caps.hasTelephoto() || caps.getMaxZoomRatio() >= 2.0f) {
+                list.add("TELE (2.0x)");
+            }
+            if (caps.getMaxZoomRatio() >= 3.0f) {
+                list.add("TELE (3.0x)");
+            }
+        } else {
+            if (btnZoom05 != null && btnZoom05.getVisibility() == View.VISIBLE) {
+                list.add("UW (0.6x)");
+            }
+            list.add("WIDE (1.0x)");
+            if (btnZoom2 != null && btnZoom2.getVisibility() == View.VISIBLE) {
+                list.add("TELE (2.0x)");
+            }
+            if (btnZoom3 != null && btnZoom3.getVisibility() == View.VISIBLE) {
+                list.add("TELE (3.0x)");
+            }
+        }
+        return list;
+    }
+
+    private void applyLensSelection(String lens) {
+        if (lens.contains("0.6")) {
+            setZoom(0.6f, btnZoom05);
+        } else if (lens.contains("1.0")) {
+            setZoom(1.0f, btnZoom1);
+        } else if (lens.contains("2.0")) {
+            setZoom(2.0f, btnZoom2);
+        } else if (lens.contains("3.0")) {
+            setZoom(3.0f, btnZoom3);
+        }
     }
 
     @Override

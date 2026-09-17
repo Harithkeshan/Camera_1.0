@@ -27,6 +27,7 @@ public class DeviceCapabilityManager {
     private boolean hasFlashUnit = false;
     private boolean supportsManualSensor = false;
     private boolean supportsManualFocus = false;
+    private float minimumFocusDistance = 10.0f;
     private boolean supportsVideoStabilization = false;
     private boolean supportsOIS = false;
     private boolean supportsEIS = false;
@@ -170,6 +171,11 @@ public class DeviceCapabilityManager {
             // Manual Focus Distance
             Float minFocusDistance = c2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
             this.supportsManualFocus = (minFocusDistance != null && minFocusDistance > 0.0f);
+            if (minFocusDistance != null && minFocusDistance > 0.0f) {
+                this.minimumFocusDistance = minFocusDistance;
+            } else {
+                this.minimumFocusDistance = 10.0f;
+            }
 
             // Video Stabilization (EIS / OIS)
             int[] stabModes = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
@@ -218,6 +224,7 @@ public class DeviceCapabilityManager {
     public boolean hasFlashUnit() { return hasFlashUnit; }
     public boolean supportsManualSensor() { return supportsManualSensor; }
     public boolean supportsManualFocus() { return supportsManualFocus; }
+    public float getMinimumFocusDistance() { return minimumFocusDistance; }
     public boolean supportsVideoStabilization() { return supportsVideoStabilization; }
     public boolean supportsOIS() { return supportsOIS; }
     public boolean supportsEIS() { return supportsEIS; }

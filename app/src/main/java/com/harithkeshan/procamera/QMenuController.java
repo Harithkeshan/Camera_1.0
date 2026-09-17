@@ -121,7 +121,11 @@ public class QMenuController {
         // 3. PRO MODE
         List<TileConfig> proTiles = new ArrayList<>();
         // Page 1
-        proTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 60fps", List.of("4K 60fps", "4K 30fps", "4K 24fps", "1080p 60fps", "1080p 24fps")));
+        proTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 60fps", List.of(
+                "4K 60fps", "4K 30fps", "4K 24fps",
+                "1080p 120fps", "1080p 60fps", "1080p 30fps", "1080p 24fps",
+                "720p 120fps", "720p 60fps", "720p 30fps"
+        )));
         proTiles.add(new TileConfig("peaking", "Focus Peaking", R.drawable.ic_focus_peaking, "OFF", List.of("OFF", "Peaking Green", "Peaking Red", "Peaking Cyan")));
         proTiles.add(new TileConfig("zebra", "Zebra Stripe", R.drawable.ic_zebra_stripes, "OFF", List.of("OFF", "70% Skin", "100% Highlight")));
         proTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Cinema", "4:3 Full", "1:1 Square")));
@@ -141,7 +145,11 @@ public class QMenuController {
         cinemaTiles.add(new TileConfig("aperture", "Aperture Iris", R.drawable.ic_aperture_iris, "f/1.4 Blur", List.of("f/1.4 (Max Blur)", "f/2.0", "f/2.8", "f/4.0", "OFF (Sharp)")));
         cinemaTiles.add(new TileConfig("lut", "3D Film LUT", R.drawable.ic_film_lut, "Kodak 2383", List.of("Kodak 2383", "Teal & Orange", "Fuji Eterna", "Cine-Log", "Mono Noir", "Natural")));
         cinemaTiles.add(new TileConfig("guide", "Cinema Frame", R.drawable.ic_frame_guide, "2.39:1", List.of("2.39:1 Anamorphic", "16:9 Cinema", "4:3 Full")));
-        cinemaTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 24fps", List.of("4K 24fps (Cinema)", "4K 30fps", "1080p 24fps", "1080p 60fps")));
+        cinemaTiles.add(new TileConfig("res_fps", "Res & FPS", R.drawable.ic_resolution_4k, "4K 24fps", List.of(
+                "4K 24fps", "4K 30fps", "4K 60fps",
+                "1080p 24fps", "1080p 30fps", "1080p 60fps", "1080p 120fps",
+                "720p 120fps", "720p 60fps", "720p 30fps"
+        )));
         cinemaTiles.add(new TileConfig("face_af", "Eye-AF Track", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Eye-AF Lock", "Center Point")));
         cinemaTiles.add(new TileConfig("torch", "Soft Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Soft Light ON")));
         // Page 2
@@ -276,9 +284,9 @@ public class QMenuController {
             }
             case "res_fps": {
                 List<String> validCombinations = new ArrayList<>();
+                boolean can4k60 = capabilityManager.is4kSupported() && capabilityManager.is60FpsSupported();
                 if (capabilityManager.is4kSupported()) {
-                    if (capabilityManager.is60FpsSupported()) validCombinations.add("4K 60fps");
-                    else validCombinations.add("4K 60fps [Unsupported]");
+                    validCombinations.add(can4k60 ? "4K 60fps" : "4K 60fps [Unsupported]");
                     validCombinations.add("4K 30fps");
                     validCombinations.add("4K 24fps");
                 } else {
@@ -286,15 +294,51 @@ public class QMenuController {
                     validCombinations.add("4K 30fps [Unsupported]");
                     validCombinations.add("4K 24fps [Unsupported]");
                 }
+
+                // 1080p options
+                if (capabilityManager.is120FpsSupported()) validCombinations.add("1080p 120fps");
+                else validCombinations.add("1080p 120fps [Unsupported]");
+
                 if (capabilityManager.is60FpsSupported()) validCombinations.add("1080p 60fps");
                 else validCombinations.add("1080p 60fps [Unsupported]");
+
                 validCombinations.add("1080p 30fps");
                 validCombinations.add("1080p 24fps");
 
-                String currentVal = original.currentValue;
-                if (currentVal.contains("[Unsupported]") || !capabilityManager.isResolutionSupported(currentVal)) {
-                    currentVal = "1080p 30fps";
+                // 720p options
+                if (capabilityManager.is720pSupported()) {
+                    if (capabilityManager.is120FpsSupported()) validCombinations.add("720p 120fps");
+                    else validCombinations.add("720p 120fps [Unsupported]");
+
+                    if (capabilityManager.is60FpsSupported()) validCombinations.add("720p 60fps");
+                    else validCombinations.add("720p 60fps [Unsupported]");
+
+                    validCombinations.add("720p 30fps");
                 }
+
+                String currentVal = original.currentValue;
+                boolean is4k = currentVal.contains("4K");
+                boolean is720 = currentVal.contains("720");
+                boolean is120 = currentVal.contains("120");
+                boolean is60 = currentVal.contains("60");
+
+                boolean isSupported;
+                if (is4k) {
+                    isSupported = capabilityManager.is4kSupported() && (!is60 || can4k60);
+                } else if (is720) {
+                    isSupported = capabilityManager.is720pSupported()
+                            && (!is120 || capabilityManager.is120FpsSupported())
+                            && (!is60 || capabilityManager.is60FpsSupported());
+                } else {
+                    isSupported = capabilityManager.is1080pSupported()
+                            && (!is120 || capabilityManager.is120FpsSupported())
+                            && (!is60 || capabilityManager.is60FpsSupported());
+                }
+
+                if (currentVal.contains("[Unsupported]") || !isSupported) {
+                    currentVal = capabilityManager.is4kSupported() ? "4K 30fps" : "1080p 30fps";
+                }
+                original.currentValue = currentVal;
                 return new TileConfig(original.id, original.label, original.iconRes, currentVal, validCombinations);
             }
             case "flash":
@@ -483,6 +527,10 @@ public class QMenuController {
                                 setTileValue(currentMode, "fps", fallbackFps);
                             }
                         }
+                    } else if ("res_fps".equals(config.id)) {
+                        if (option.contains("4K")) this.selectedResolution = "4K UHD";
+                        else if (option.contains("720p")) this.selectedResolution = "720p HD";
+                        else this.selectedResolution = "1080p FHD";
                     }
                     config.currentValue = option;
                     popupWindow.dismiss();
@@ -506,6 +554,10 @@ public class QMenuController {
                                 setTileValue(currentMode, "fps", fallbackFps);
                             }
                         }
+                    } else if ("res_fps".equals(config.id)) {
+                        if (option.contains("4K")) this.selectedResolution = "4K UHD";
+                        else if (option.contains("720p")) this.selectedResolution = "720p HD";
+                        else this.selectedResolution = "1080p FHD";
                     }
                     config.currentValue = option;
                     popupWindow.dismiss();

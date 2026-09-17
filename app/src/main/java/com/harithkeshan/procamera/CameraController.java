@@ -99,6 +99,8 @@ public class CameraController {
     private final Callbacks callbacks;
     private final DeviceCapabilityManager capabilityManager = new DeviceCapabilityManager();
     private CinematicBokehProcessor bokehProcessor;
+    private final FocusPeakingProcessor focusPeakingProcessor = new FocusPeakingProcessor();
+    private final ZebraStripesProcessor zebraStripesProcessor = new ZebraStripesProcessor();
 
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
@@ -116,6 +118,18 @@ public class CameraController {
     private float minAllowedZoom = 0.5f;
     private float maxAllowedZoom = 8.0f;
     private float currentZoom = 1.0f; // User-facing zoom level (0.5x, 1.0x, 2.0x, etc.)
+
+    // Pro Camera Dynamic Controls
+    private boolean isIsoAuto = true;
+    private int manualIso = 100;
+    private boolean isShutterAuto = true;
+    private long manualShutterNs = 20_000_000L; // 1/50s
+    private boolean isWbAuto = true;
+    private int manualKelvin = 5500;
+    private boolean isFocusAuto = true;
+    private float manualFocusDistance = 0.0f;
+    private float maxFocusDistanceDiopters = 10.0f;
+    private int exposureCompensationIndex = 0;
 
     public CameraController(Context context, LifecycleOwner lifecycleOwner, PreviewView previewView, 
                             FaceDetectionAnalyzer faceDetectionAnalyzer, TimeLapseManager timeLapseManager,
@@ -138,6 +152,22 @@ public class CameraController {
 
     public void setCinematicBokehProcessor(CinematicBokehProcessor bokehProcessor) {
         this.bokehProcessor = bokehProcessor;
+    }
+
+    public void setFocusPeakingOverlay(FocusPeakingOverlayView overlay) {
+        this.focusPeakingProcessor.setOverlayView(overlay);
+    }
+
+    public FocusPeakingProcessor getFocusPeakingProcessor() {
+        return focusPeakingProcessor;
+    }
+
+    public void setZebraStripesOverlay(ZebraStripesOverlayView overlay) {
+        this.zebraStripesProcessor.setOverlayView(overlay);
+    }
+
+    public ZebraStripesProcessor getZebraStripesProcessor() {
+        return zebraStripesProcessor;
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -360,6 +390,27 @@ public class CameraController {
                 // Discover available back cameras if not done yet
                 discoverBackCameras(cameraProvider);
 
+                // ── Common Target FPS & Camera Selector ──
+                int fps = targetFps > 0 ? targetFps : 30;
+
+                CameraSelector cameraSelector;
+                if (isFrontCamera) {
+                    cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA;
+                } else if (logicalUltraWideSupported) {
+                    cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+                } else {
+                    LensInfo activeLens = getLensInfo(currentLensType);
+                    if (activeLens != null && activeLens.cameraSelector != null) {
+                        cameraSelector = activeLens.cameraSelector;
+                    } else {
+                        cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+                    }
+                }
+
+                Range<Integer> targetFpsRange = (!isFrontCamera)
+                        ? getBestFpsRange(cameraProvider, cameraSelector, fps)
+                        : null;
+
                 // ── Preview Setup ──
                 Preview.Builder previewBuilder = new Preview.Builder();
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
@@ -378,11 +429,16 @@ public class CameraController {
                     } catch (Exception ignored) {}
                 }
 
+                if (!isFrontCamera && targetFpsRange != null) {
+                    try {
+                        previewExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, targetFpsRange);
+                    } catch (Exception ignored) {}
+                }
+
                 Preview preview = previewBuilder.build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
                 // ── Video Capture Setup ──
-                int fps = targetFps > 0 ? targetFps : 30;
                 Quality baseQuality = isFrontCamera ? Quality.FHD : (targetQuality != null ? targetQuality : Quality.FHD);
                 QualitySelector qualitySelector = QualitySelector.from(baseQuality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD));
 
@@ -416,12 +472,9 @@ public class CameraController {
                     } catch (Exception ignored) {}
                 }
 
-                if (!isFrontCamera) {
+                if (!isFrontCamera && targetFpsRange != null) {
                     try {
-                        Range<Integer> fpsRange = fps > 60
-                                ? new Range<>(30, fps)
-                                : new Range<>(fps, fps);
-                        videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
+                        videoExtender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, targetFpsRange);
                     } catch (Exception ignored) {}
                 }
 
@@ -442,6 +495,12 @@ public class CameraController {
                 if (bokehProcessor != null) {
                     bokehProcessor.setFrontCamera(isFrontCamera);
                 }
+                if (focusPeakingProcessor != null) {
+                    focusPeakingProcessor.setFrontCamera(isFrontCamera);
+                }
+                if (zebraStripesProcessor != null) {
+                    zebraStripesProcessor.setFrontCamera(isFrontCamera);
+                }
                 if (faceDetectionAnalyzer != null) {
                     faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
                 }
@@ -456,22 +515,16 @@ public class CameraController {
                             bokehProcessor.processImage(mediaImg, imageProxy.getImageInfo().getRotationDegrees(), imageProxy.getWidth(), imageProxy.getHeight());
                         }
                     }
+                    if (focusPeakingProcessor != null && focusPeakingProcessor.isPeakingActive()) {
+                        focusPeakingProcessor.processImage(imageProxy);
+                    }
+                    if (zebraStripesProcessor != null && zebraStripesProcessor.isZebraActive()) {
+                        zebraStripesProcessor.processImage(imageProxy);
+                    }
                     faceDetectionAnalyzer.analyze(imageProxy);
                 });
 
-                CameraSelector cameraSelector;
-                if (isFrontCamera) {
-                    cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA;
-                } else if (logicalUltraWideSupported) {
-                    cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-                } else {
-                    LensInfo activeLens = getLensInfo(currentLensType);
-                    if (activeLens != null && activeLens.cameraSelector != null) {
-                        cameraSelector = activeLens.cameraSelector;
-                    } else {
-                        cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-                    }
-                }
+
 
                 cameraProvider.unbindAll();
                 Camera camera;
@@ -543,10 +596,23 @@ public class CameraController {
                 setHdrMode(currentHdrMode);
 
                 capabilityManager.updateCapabilities(this.cameraInfo, isFrontCamera, hasUltraWide(), hasLens(LensType.TELEPHOTO));
+                float mfd = capabilityManager.getMinimumFocusDistance();
+                if (mfd > 0.0f) {
+                    maxFocusDistanceDiopters = mfd;
+                } else {
+                    try {
+                        Camera2CameraInfo c2 = Camera2CameraInfo.from(this.cameraInfo);
+                        Float mfdChar = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+                        if (mfdChar != null && mfdChar > 0.0f) {
+                            maxFocusDistanceDiopters = mfdChar;
+                        }
+                    } catch (Exception ignored) {}
+                }
                 if (callbacks != null) {
                     callbacks.onCapabilitiesUpdated(capabilityManager);
                     callbacks.onCameraReady(cameraControl, cameraInfo, videoCapture, this.imageCapture);
                 }
+                applyProCameraSettings();
 
             } catch (Exception e) {
                 if (callbacks != null) {
@@ -619,6 +685,41 @@ public class CameraController {
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private Range<Integer> getBestFpsRange(ProcessCameraProvider cameraProvider, CameraSelector cameraSelector, int targetFps) {
+        if (targetFps <= 0) targetFps = 30;
+        try {
+            List<CameraInfo> infos = cameraSelector.filter(cameraProvider.getAvailableCameraInfos());
+            if (!infos.isEmpty()) {
+                Camera2CameraInfo c2Info = Camera2CameraInfo.from(infos.get(0));
+                Range<Integer>[] ranges = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                if (ranges != null && ranges.length > 0) {
+                    Range<Integer> exactFixedMatch = null;
+                    Range<Integer> exactUpperMatch = null;
+                    Range<Integer> closestMatch = null;
+
+                    for (Range<Integer> r : ranges) {
+                        if (r.getUpper() == targetFps) {
+                            if (r.getLower() == targetFps) {
+                                exactFixedMatch = r;
+                                break;
+                            }
+                            if (exactUpperMatch == null || r.getLower() > exactUpperMatch.getLower()) {
+                                exactUpperMatch = r;
+                            }
+                        }
+                        if (closestMatch == null || Math.abs(r.getUpper() - targetFps) < Math.abs(closestMatch.getUpper() - targetFps)) {
+                            closestMatch = r;
+                        }
+                    }
+                    if (exactFixedMatch != null) return exactFixedMatch;
+                    if (exactUpperMatch != null) return exactUpperMatch;
+                    if (closestMatch != null) return closestMatch;
+                }
+            }
+        } catch (Exception ignored) {}
+        return targetFps > 60 ? new Range<>(30, targetFps) : new Range<>(targetFps, targetFps);
+    }
+
     private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
         int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
         if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
@@ -683,6 +784,114 @@ public class CameraController {
         camera2CameraControl.setCaptureRequestOptions(builder.build());
     }
 
+    public void setIso(boolean auto, int iso) {
+        this.isIsoAuto = auto;
+        if (!auto) this.manualIso = iso;
+        applyProCameraSettings();
+    }
+
+    public void setShutter(boolean auto, long shutterNs) {
+        this.isShutterAuto = auto;
+        if (!auto) this.manualShutterNs = shutterNs;
+        applyProCameraSettings();
+    }
+
+    public void setWbKelvin(boolean auto, int kelvin) {
+        this.isWbAuto = auto;
+        if (!auto) this.manualKelvin = kelvin;
+        applyProCameraSettings();
+    }
+
+    public void setFocusDistance(boolean auto, float normalizedDistance) {
+        this.isFocusAuto = auto;
+        if (!auto) {
+            float clamped = Math.max(0.0f, Math.min(1.0f, normalizedDistance));
+            this.manualFocusDistance = clamped * maxFocusDistanceDiopters;
+        } else {
+            // When returning to Auto Focus, cancel any lingering manual metering and restore continuous AF
+            if (cameraControl != null) {
+                try {
+                    cameraControl.cancelFocusAndMetering();
+                } catch (Exception ignored) {}
+            }
+        }
+        if (faceDetectionAnalyzer != null) {
+            faceDetectionAnalyzer.setManualFocusActive(!auto);
+        }
+        if (focusPeakingProcessor != null) {
+            focusPeakingProcessor.setManualFocusActive(!auto);
+        }
+        applyProCameraSettings();
+    }
+
+    public void setExposureCompensation(int index) {
+        this.exposureCompensationIndex = index;
+        if (cameraControl != null && isIsoAuto && isShutterAuto) {
+            try {
+                cameraControl.setExposureCompensationIndex(index);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public boolean isIsoAuto() { return isIsoAuto; }
+    public boolean isShutterAuto() { return isShutterAuto; }
+    public boolean isWbAuto() { return isWbAuto; }
+    public boolean isFocusAuto() { return isFocusAuto; }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void applyProCameraSettings() {
+        if (cameraControl == null) return;
+        Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+        CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+
+        // 1. Noise Reduction
+        int nrMode = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
+        if (noiseReductionMode == NoiseReductionMode.MINIMAL) {
+            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_OFF;
+        } else if (noiseReductionMode == NoiseReductionMode.HIGH_QUALITY) {
+            nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
+        }
+        builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
+
+        // 2. White Balance
+        if (isWbAuto) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO);
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF);
+            builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
+            float rGain = 1.0f + 1.5f * (1.0f - (manualKelvin - 2500) / 5500.0f);
+            float bGain = 1.0f + 1.5f * ((manualKelvin - 2500) / 5500.0f);
+            float gGain = 1.0f;
+            builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_GAINS, new RggbChannelVector(rGain, gGain, gGain, bGain));
+        }
+
+        // 3. Exposure Triangle Interlock (ISO & Shutter vs EV)
+        if (isIsoAuto && isShutterAuto) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+            try {
+                cameraControl.setExposureCompensationIndex(exposureCompensationIndex);
+            } catch (Exception ignored) {}
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+            if (!isIsoAuto) {
+                builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, manualIso);
+            }
+            if (!isShutterAuto) {
+                builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, manualShutterNs);
+            }
+        }
+
+        // 4. Focus
+        if (isFocusAuto) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, manualFocusDistance);
+        }
+
+        camera2CameraControl.setCaptureRequestOptions(builder.build());
+    }
+
     private int getWBMode(int mode) {
         switch (mode) {
             case 1: return CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT;
@@ -694,7 +903,7 @@ public class CameraController {
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void tapToFocus(float x, float y) {
-        if (cameraControl == null) return;
+        if (cameraControl == null || !isFocusAuto) return;
         unlockAe();
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(x, y);
@@ -704,7 +913,7 @@ public class CameraController {
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void lockFocusAt(float x, float y) {
-        if (cameraControl == null) return;
+        if (cameraControl == null || !isFocusAuto) return;
         unlockAe();
         MeteringPointFactory factory = previewView.getMeteringPointFactory();
         MeteringPoint point = factory.createPoint(x, y);
