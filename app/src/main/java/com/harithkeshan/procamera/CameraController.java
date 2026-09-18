@@ -61,6 +61,19 @@ public class CameraController {
         HIGH_QUALITY
     }
 
+    public enum EdgeMode {
+        CINEMATIC_SOFT,
+        NATURAL,
+        SHARP
+    }
+
+    public enum AntibandingMode {
+        AUTO,
+        HZ_50,
+        HZ_60,
+        OFF
+    }
+
     public enum StabilizationMode {
         OFF,
         STEADY,
@@ -717,6 +730,54 @@ public class CameraController {
         return this.noiseReductionMode;
     }
 
+    private EdgeMode edgeMode = EdgeMode.CINEMATIC_SOFT;
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void setEdgeMode(EdgeMode mode) {
+        this.edgeMode = mode;
+        if (cameraControl != null) {
+            Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+            int em = CaptureRequest.EDGE_MODE_FAST;
+            if (edgeMode == EdgeMode.CINEMATIC_SOFT) {
+                em = CaptureRequest.EDGE_MODE_OFF;
+            } else if (edgeMode == EdgeMode.SHARP) {
+                em = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
+            }
+            builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, em);
+            camera2CameraControl.addCaptureRequestOptions(builder.build());
+        }
+    }
+
+    public EdgeMode getEdgeMode() {
+        return this.edgeMode;
+    }
+
+    private AntibandingMode antibandingMode = AntibandingMode.AUTO;
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public void setAntibandingMode(AntibandingMode mode) {
+        this.antibandingMode = mode;
+        if (cameraControl != null) {
+            Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
+            int ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO;
+            if (antibandingMode == AntibandingMode.HZ_50) {
+                ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ;
+            } else if (antibandingMode == AntibandingMode.HZ_60) {
+                ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ;
+            } else if (antibandingMode == AntibandingMode.OFF) {
+                ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF;
+            }
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, ab);
+            camera2CameraControl.addCaptureRequestOptions(builder.build());
+        }
+    }
+
+    public AntibandingMode getAntibandingMode() {
+        return this.antibandingMode;
+    }
+
     private StabilizationMode currentStabilizationMode = StabilizationMode.OFF;
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -796,6 +857,25 @@ public class CameraController {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
         }
         extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
+
+        int em = CaptureRequest.EDGE_MODE_FAST;
+        if (edgeMode == EdgeMode.CINEMATIC_SOFT) {
+            em = CaptureRequest.EDGE_MODE_OFF;
+        } else if (edgeMode == EdgeMode.SHARP) {
+            em = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
+        }
+        extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, em);
+
+        int ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO;
+        if (antibandingMode == AntibandingMode.HZ_50) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ;
+        } else if (antibandingMode == AntibandingMode.HZ_60) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ;
+        } else if (antibandingMode == AntibandingMode.OFF) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF;
+        }
+        extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, ab);
+
         extender.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY);
         extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE, CaptureRequest.SHADING_MODE_HIGH_QUALITY);
         extender.setCaptureRequestOption(CaptureRequest.HOT_PIXEL_MODE, CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY);
@@ -817,6 +897,26 @@ public class CameraController {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
         }
         builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
+
+        // Edge Sharpening & Anti-Moiré
+        int em = CaptureRequest.EDGE_MODE_FAST;
+        if (edgeMode == EdgeMode.CINEMATIC_SOFT) {
+            em = CaptureRequest.EDGE_MODE_OFF;
+        } else if (edgeMode == EdgeMode.SHARP) {
+            em = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
+        }
+        builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, em);
+
+        // Anti-Banding
+        int ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO;
+        if (antibandingMode == AntibandingMode.HZ_50) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ;
+        } else if (antibandingMode == AntibandingMode.HZ_60) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ;
+        } else if (antibandingMode == AntibandingMode.OFF) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF;
+        }
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, ab);
 
         // White Balance Kelvin vs Preset selection
         if (wbMode == 4) { // Custom Kelvin mode
@@ -920,6 +1020,26 @@ public class CameraController {
             nrMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
         }
         builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode);
+
+        // Edge Sharpening & Anti-Moiré
+        int em = CaptureRequest.EDGE_MODE_FAST;
+        if (edgeMode == EdgeMode.CINEMATIC_SOFT) {
+            em = CaptureRequest.EDGE_MODE_OFF;
+        } else if (edgeMode == EdgeMode.SHARP) {
+            em = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
+        }
+        builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, em);
+
+        // Anti-Banding
+        int ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO;
+        if (antibandingMode == AntibandingMode.HZ_50) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ;
+        } else if (antibandingMode == AntibandingMode.HZ_60) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ;
+        } else if (antibandingMode == AntibandingMode.OFF) {
+            ab = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF;
+        }
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, ab);
 
         // 2. White Balance
         if (isWbAuto) {

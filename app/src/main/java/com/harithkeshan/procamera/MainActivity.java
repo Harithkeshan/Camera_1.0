@@ -300,6 +300,22 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
 
             @Override
+            public void onEdgeModeChanged(CameraController.EdgeMode mode, String modeName) {
+                if (cameraController != null) {
+                    cameraController.setEdgeMode(mode);
+                }
+                Toast.makeText(MainActivity.this, "Edge Mode: " + modeName, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onAntibandingModeChanged(CameraController.AntibandingMode mode, String modeName) {
+                if (cameraController != null) {
+                    cameraController.setAntibandingMode(mode);
+                }
+                Toast.makeText(MainActivity.this, "Anti-Banding: " + modeName, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
             public void onFrameLineColorChanged(int color, String name) {
                 if (guidelinesOverlay != null) guidelinesOverlay.setFrameLineColor(color);
                 Toast.makeText(MainActivity.this, "Frame Color: " + name, Toast.LENGTH_SHORT).show();
@@ -1184,6 +1200,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
         if (uiPanelController != null) {
             cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
+            cameraController.setEdgeMode(uiPanelController.getEdgeMode());
+            cameraController.setAntibandingMode(uiPanelController.getAntibandingMode());
         }
         cameraController.setCinemaMode(currentAppMode == QMenuController.Mode.CINEMA);
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);

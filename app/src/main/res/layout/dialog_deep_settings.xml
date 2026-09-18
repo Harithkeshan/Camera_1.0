@@ -275,6 +275,108 @@
                             android:orientation="horizontal"/>
                     </HorizontalScrollView>
                 </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
+
+                <!-- Row 5: Edge Sharpening & Anti-Moiré -->
+                <LinearLayout
+                    android:id="@+id/containerEdgeMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowEdgeMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Edge Sharpening / Anti-Moiré"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvEdgeModeVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Cinematic Soft (Anti-Moiré)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollEdgeMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupEdgeMode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
+
+                <!-- Row 6: Anti-Banding (Anti-Flicker) -->
+                <LinearLayout
+                    android:id="@+id/containerAntibanding"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowAntibanding"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Anti-Banding (Anti-Flicker)"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvAntibandingVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Auto (Flicker Detect)"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollAntibanding"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupAntibanding"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Section 2: Viewfinder & Frame Lines -->

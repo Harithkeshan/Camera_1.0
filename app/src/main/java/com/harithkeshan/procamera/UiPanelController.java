@@ -32,6 +32,8 @@ public class UiPanelController {
         void onBitrateChanged(String bitrate);
         void onColorDepthChanged(String depth, boolean is10Bit);
         void onNoiseReductionChanged(CameraController.NoiseReductionMode mode, String modeName);
+        void onEdgeModeChanged(CameraController.EdgeMode mode, String modeName);
+        void onAntibandingModeChanged(CameraController.AntibandingMode mode, String modeName);
         void onFrameLineColorChanged(int color, String name);
         void onLookAroundDimChanged(float dim, String name);
         void onHapticsChanged(String hapticsMode);
@@ -54,6 +56,8 @@ public class UiPanelController {
     private String currentBitrate;
     private String currentColorDepth;
     private String currentNoiseReduction;
+    private String currentEdgeMode;
+    private String currentAntibanding;
     private String currentFrameColorName;
     private int currentFrameColor;
     private String currentDimName;
@@ -80,6 +84,8 @@ public class UiPanelController {
         currentBitrate = prefs.getString("pref_video_bitrate", "High (50 Mbps)");
         currentColorDepth = prefs.getString("pref_color_depth", "10-bit HDR / Log (1.07B)");
         currentNoiseReduction = prefs.getString("pref_noise_reduction", "Balanced (Fast)");
+        currentEdgeMode = prefs.getString("pref_edge_mode", "Cinematic Soft (Anti-Moiré)");
+        currentAntibanding = prefs.getString("pref_antibanding", "Auto (Flicker Detect)");
         currentFrameColorName = prefs.getString("pref_frame_color_name", "Neon Green");
         currentFrameColor = prefs.getInt("pref_frame_color_val", Color.parseColor("#00FF66"));
         currentDimName = prefs.getString("pref_dim_name", "25% Cinema Shade");
@@ -99,6 +105,8 @@ public class UiPanelController {
             if (currentNoiseReduction.contains("Minimal")) nrMode = CameraController.NoiseReductionMode.MINIMAL;
             else if (currentNoiseReduction.contains("Cinema") || currentNoiseReduction.contains("HQ")) nrMode = CameraController.NoiseReductionMode.HIGH_QUALITY;
             deepSettingsListener.onNoiseReductionChanged(nrMode, currentNoiseReduction);
+            deepSettingsListener.onEdgeModeChanged(getEdgeMode(), currentEdgeMode);
+            deepSettingsListener.onAntibandingModeChanged(getAntibandingMode(), currentAntibanding);
             deepSettingsListener.onFrameLineColorChanged(currentFrameColor, currentFrameColorName);
             deepSettingsListener.onLookAroundDimChanged(currentDim, currentDimName);
             deepSettingsListener.onHapticsChanged(currentHaptics);
@@ -254,7 +262,47 @@ public class UiPanelController {
                 }
         );
 
-        // 5. Frame Line Color Row
+        // 5. Edge Sharpening & Anti-Moiré Row
+        String[] edgeOptions = new String[]{"Cinematic Soft (Anti-Moiré)", "Natural (Fast)", "Sharp (HQ)"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowEdgeMode),
+                dialogView.findViewById(R.id.tvEdgeModeVal),
+                dialogView.findViewById(R.id.scrollEdgeMode),
+                dialogView.findViewById(R.id.chipGroupEdgeMode),
+                edgeOptions,
+                null,
+                findOptionIndex(edgeOptions, currentEdgeMode),
+                (index, option) -> {
+                    currentEdgeMode = option;
+                    prefs.edit().putString("pref_edge_mode", currentEdgeMode).apply();
+                    CameraController.EdgeMode mode = getEdgeMode();
+                    if (deepSettingsListener != null) deepSettingsListener.onEdgeModeChanged(mode, currentEdgeMode);
+                }
+        );
+
+        // 6. Anti-Banding (Anti-Flicker) Row
+        String[] abOptions = new String[]{"Auto (Flicker Detect)", "50 Hz (India/UK/EU)", "60 Hz (US/Americas)", "OFF"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowAntibanding),
+                dialogView.findViewById(R.id.tvAntibandingVal),
+                dialogView.findViewById(R.id.scrollAntibanding),
+                dialogView.findViewById(R.id.chipGroupAntibanding),
+                abOptions,
+                null,
+                findOptionIndex(abOptions, currentAntibanding),
+                (index, option) -> {
+                    currentAntibanding = option;
+                    prefs.edit().putString("pref_antibanding", currentAntibanding).apply();
+                    CameraController.AntibandingMode mode = getAntibandingMode();
+                    if (deepSettingsListener != null) deepSettingsListener.onAntibandingModeChanged(mode, currentAntibanding);
+                }
+        );
+
+        // 7. Frame Line Color Row
         String[] colorNames = new String[]{"Neon Green", "Laser Amber", "Cyan", "White"};
         int[] colorValues = new int[]{
                 Color.parseColor("#00FF66"),
@@ -484,6 +532,8 @@ public class UiPanelController {
     public String getCurrentBitrate() { return currentBitrate; }
     public String getCurrentColorDepth() { return currentColorDepth; }
     public String getCurrentNoiseReduction() { return currentNoiseReduction; }
+    public String getCurrentEdgeMode() { return currentEdgeMode; }
+    public String getCurrentAntibanding() { return currentAntibanding; }
     public int getCurrentFrameColor() { return currentFrameColor; }
     public String getCurrentFrameColorName() { return currentFrameColorName; }
     public float getCurrentDim() { return currentDim; }
@@ -498,6 +548,26 @@ public class UiPanelController {
             return CameraController.NoiseReductionMode.HIGH_QUALITY;
         }
         return CameraController.NoiseReductionMode.FAST;
+    }
+
+    public CameraController.EdgeMode getEdgeMode() {
+        if (currentEdgeMode != null && currentEdgeMode.contains("Soft")) {
+            return CameraController.EdgeMode.CINEMATIC_SOFT;
+        } else if (currentEdgeMode != null && currentEdgeMode.contains("Sharp")) {
+            return CameraController.EdgeMode.SHARP;
+        }
+        return CameraController.EdgeMode.NATURAL;
+    }
+
+    public CameraController.AntibandingMode getAntibandingMode() {
+        if (currentAntibanding != null && currentAntibanding.contains("50 Hz")) {
+            return CameraController.AntibandingMode.HZ_50;
+        } else if (currentAntibanding != null && currentAntibanding.contains("60 Hz")) {
+            return CameraController.AntibandingMode.HZ_60;
+        } else if (currentAntibanding != null && currentAntibanding.contains("OFF")) {
+            return CameraController.AntibandingMode.OFF;
+        }
+        return CameraController.AntibandingMode.AUTO;
     }
 
     private int dpToPx(int dp) {
