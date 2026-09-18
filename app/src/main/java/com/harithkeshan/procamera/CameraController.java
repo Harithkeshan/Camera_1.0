@@ -146,12 +146,52 @@ public class CameraController {
         this.callbacks = callbacks;
     }
 
+    private boolean isCinemaMode = false;
+    private CinematicSurfaceProcessor surfaceProcessor;
+    private CinematicCameraEffect cinematicCameraEffect;
+
+    public void setCinemaMode(boolean cinemaMode) {
+        this.isCinemaMode = cinemaMode;
+        if (cinemaMode) {
+            initCinematicEffect();
+        }
+    }
+
+    public boolean isCinemaMode() {
+        return this.isCinemaMode;
+    }
+
+    private synchronized void initCinematicEffect() {
+        if (surfaceProcessor == null) {
+            surfaceProcessor = new CinematicSurfaceProcessor();
+            cinematicCameraEffect = new CinematicCameraEffect(
+                    androidx.camera.core.CameraEffect.VIDEO_CAPTURE,
+                    surfaceProcessor.getGlExecutor(),
+                    surfaceProcessor,
+                    throwable -> android.util.Log.e("CameraController", "Cinematic Effect Error: " + throwable.getMessage())
+            );
+            if (bokehProcessor != null) {
+                bokehProcessor.setSurfaceProcessor(surfaceProcessor);
+            }
+        }
+    }
+
+    public CinematicSurfaceProcessor getCinematicSurfaceProcessor() {
+        return surfaceProcessor;
+    }
+
     public void setBokehProcessor(CinematicBokehProcessor bokehProcessor) {
         this.bokehProcessor = bokehProcessor;
+        if (this.bokehProcessor != null && this.surfaceProcessor != null) {
+            this.bokehProcessor.setSurfaceProcessor(this.surfaceProcessor);
+        }
     }
 
     public void setCinematicBokehProcessor(CinematicBokehProcessor bokehProcessor) {
         this.bokehProcessor = bokehProcessor;
+        if (this.bokehProcessor != null && this.surfaceProcessor != null) {
+            this.bokehProcessor.setSurfaceProcessor(this.surfaceProcessor);
+        }
     }
 
     public void setFocusPeakingOverlay(FocusPeakingOverlayView overlay) {
@@ -413,6 +453,11 @@ public class CameraController {
 
                 // ── Preview Setup ──
                 Preview.Builder previewBuilder = new Preview.Builder();
+                if (previewView != null && previewView.getDisplay() != null) {
+                    try {
+                        previewBuilder.setTargetRotation(previewView.getDisplay().getRotation());
+                    } catch (Exception ignored) {}
+                }
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
                 applyCamera2Options(previewExtender);
 
@@ -489,8 +534,14 @@ public class CameraController {
                 this.imageCapture = imageCaptureBuilder.build();
 
                 // ── Image Analysis Setup ──
-                ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
+                ImageAnalysis.Builder imageAnalysisBuilder = new ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST);
+                if (previewView != null && previewView.getDisplay() != null) {
+                    try {
+                        imageAnalysisBuilder.setTargetRotation(previewView.getDisplay().getRotation());
+                    } catch (Exception ignored) {}
+                }
+                ImageAnalysis imageAnalysis = imageAnalysisBuilder.build();
 
                 if (bokehProcessor != null) {
                     bokehProcessor.setFrontCamera(isFrontCamera);
@@ -510,10 +561,7 @@ public class CameraController {
                         timeLapseManager.processImageForLuma(imageProxy);
                     }
                     if (bokehProcessor != null && bokehProcessor.isBokehActive()) {
-                        android.media.Image mediaImg = imageProxy.getImage();
-                        if (mediaImg != null) {
-                            bokehProcessor.processImage(mediaImg, imageProxy.getImageInfo().getRotationDegrees(), imageProxy.getWidth(), imageProxy.getHeight());
-                        }
+                        bokehProcessor.processImage(imageProxy);
                     }
                     if (focusPeakingProcessor != null && focusPeakingProcessor.isPeakingActive()) {
                         focusPeakingProcessor.processImage(imageProxy);
@@ -533,8 +581,20 @@ public class CameraController {
                         camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner, cameraSelector, preview, this.imageCapture, imageAnalysis);
                     } else {
-                        camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis);
+                        if (isCinemaMode) {
+                            initCinematicEffect();
+                            androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
+                                    .addUseCase(preview)
+                                    .addUseCase(videoCapture)
+                                    .addUseCase(imageAnalysis);
+                            if (cinematicCameraEffect != null) {
+                                groupBuilder.addEffect(cinematicCameraEffect);
+                            }
+                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
+                        } else {
+                            camera = cameraProvider.bindToLifecycle(
+                                    lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis);
+                        }
                     }
                 } catch (Exception bindEx) {
                     Log.w("CameraController", "Concurrent 3-stream bind failed, falling back to 2 streams: " + bindEx.getMessage());
@@ -543,8 +603,16 @@ public class CameraController {
                         camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner, cameraSelector, preview, this.imageCapture);
                     } else {
-                        camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner, cameraSelector, preview, videoCapture);
+                        if (isCinemaMode && cinematicCameraEffect != null) {
+                            androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
+                                    .addUseCase(preview)
+                                    .addUseCase(videoCapture)
+                                    .addEffect(cinematicCameraEffect);
+                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
+                        } else {
+                            camera = cameraProvider.bindToLifecycle(
+                                    lifecycleOwner, cameraSelector, preview, videoCapture);
+                        }
                     }
                 }
                 

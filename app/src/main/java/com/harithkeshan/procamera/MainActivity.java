@@ -150,10 +150,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
         timeLapseManager = new TimeLapseManager(this);
         cinematicBokehProcessor = new CinematicBokehProcessor();
-        cinematicBokehProcessor.setCallback((mask, w, h, rot, isFront, aperture) -> {
+        cinematicBokehProcessor.setCallback((pixels, w, h, isFront) -> {
             runOnUiThread(() -> {
                 if (bokehOverlay != null) {
-                    bokehOverlay.updateMask(mask, w, h, rot, isFront, aperture);
+                    bokehOverlay.updateBokeh(pixels, w, h, isFront);
                 }
             });
         });
@@ -614,7 +614,42 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             updatePhotoHudChip();
         } else if (mode == QMenuController.Mode.CINEMA) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            chipResFps.setText("4K 24");
+            if (qMenuController != null) {
+                QMenuController.TileConfig resTile = qMenuController.getTile(QMenuController.Mode.CINEMA, "res_fps");
+                if (resTile != null) {
+                    if (resTile.currentValue.contains("4K")) currentResolution = "4K UHD";
+                    else if (resTile.currentValue.contains("720")) currentResolution = "720p HD";
+                    else currentResolution = "1080p FHD";
+
+                    if (resTile.currentValue.contains("120")) currentFps = 120;
+                    else if (resTile.currentValue.contains("60")) currentFps = 60;
+                    else if (resTile.currentValue.contains("30")) currentFps = 30;
+                    else currentFps = 24;
+                } else {
+                    currentResolution = "4K UHD";
+                    currentFps = 24;
+                }
+                QMenuController.TileConfig lutTile = qMenuController.getTile(QMenuController.Mode.CINEMA, "lut");
+                if (lutTile != null) {
+                    applyQMenuSetting("lut", lutTile.currentValue);
+                }
+            } else {
+                currentResolution = "4K UHD";
+                currentFps = 24;
+            }
+            String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+            chipResFps.setText(cleanRes + " " + currentFps);
+            if (cameraController != null) {
+                cameraController.setCinemaMode(true);
+            }
+            if (qMenuController != null && cinematicBokehProcessor != null) {
+                QMenuController.TileConfig apTile = qMenuController.getTile(QMenuController.Mode.CINEMA, "aperture");
+                if (apTile != null) {
+                    cinematicBokehProcessor.setAperture(CinematicBokehProcessor.parseAperture(apTile.currentValue));
+                } else {
+                    cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F1_4);
+                }
+            }
         } else if (mode == QMenuController.Mode.SLO_MO) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             currentFps = 120;
@@ -629,6 +664,18 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         } else {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText(currentResolution + " " + currentFps);
+        }
+
+        if (mode != QMenuController.Mode.CINEMA) {
+            if (cameraController != null) {
+                cameraController.setCinemaMode(false);
+            }
+            if (cinematicBokehProcessor != null) {
+                cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.OFF);
+            }
+            if (bokehOverlay != null) {
+                bokehOverlay.clear();
+            }
         }
 
         startCameraSource();
@@ -799,11 +846,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 break;
             case "aperture":
                 if (cinematicBokehProcessor != null) {
-                    if (newValue.contains("f/1.4")) cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F1_4);
-                    else if (newValue.contains("f/2.0")) cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F2_0);
-                    else if (newValue.contains("f/2.8")) cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F2_8);
-                    else if (newValue.contains("f/4.0")) cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F4_0);
-                    else cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.OFF);
+                    CinematicBokehProcessor.Aperture ap = CinematicBokehProcessor.parseAperture(newValue);
+                    cinematicBokehProcessor.setAperture(ap);
+                    if (ap == CinematicBokehProcessor.Aperture.OFF && bokehOverlay != null) {
+                        bokehOverlay.clear();
+                    }
                 }
                 break;
             case "timer":
@@ -1127,10 +1174,18 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             if (zebraTile != null && cameraController.getZebraStripesProcessor() != null) {
                 cameraController.getZebraStripesProcessor().setZebraMode(zebraTile.currentValue);
             }
+        } else if (qMenuController != null && currentAppMode == QMenuController.Mode.CINEMA && cinematicBokehProcessor != null) {
+            QMenuController.TileConfig apTile = qMenuController.getTile(QMenuController.Mode.CINEMA, "aperture");
+            if (apTile != null) {
+                cinematicBokehProcessor.setAperture(CinematicBokehProcessor.parseAperture(apTile.currentValue));
+            } else {
+                cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F1_4);
+            }
         }
         if (uiPanelController != null) {
             cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
         }
+        cameraController.setCinemaMode(currentAppMode == QMenuController.Mode.CINEMA);
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);
         cameraController.startCamera(isFrontCamera, quality, currentFps, isPhotoMode, currentStabilizationMode, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
     }
