@@ -51,12 +51,6 @@
     <string name="desc_shutter_selector">Shutter speed selector</string>
     <string name="shutter_1_30">1/30</string>
 
-    <string name="video_pause">⏸ Pause</string>
-    <string name="video_play">▶ Play</string>
-    <string name="slow_mo_4x">4x Slow Motion (120FPS)</string>
-    <string name="slow_mo_2x">2x Slow Motion (60FPS)</string>
-    <string name="normal_speed">Normal Speed</string>
-
     <!-- New Redesign UI strings -->
     <string name="mode_photo">PHOTO</string>
     <string name="mode_video">VIDEO</string>

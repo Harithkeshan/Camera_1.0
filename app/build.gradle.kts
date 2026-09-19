@@ -56,8 +56,5 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.5")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta4")
 
-    // ExoPlayer (Media3)
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
 }
 
