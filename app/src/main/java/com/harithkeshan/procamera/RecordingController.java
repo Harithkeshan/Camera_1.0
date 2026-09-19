@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.Environment;
@@ -248,7 +249,19 @@ public class RecordingController {
                         File tempRemuxed = new File(context.getExternalFilesDir(null), "slomo_" + timestamp + ".mp4");
                         MediaMuxer muxer = new MediaMuxer(tempRemuxed.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
                         MediaExtractor extractor = new MediaExtractor();
-                        extractor.setDataSource(context, clipUri, null);
+                        try (FileInputStream fis = new FileInputStream(clipUri.getPath())) {
+                            extractor.setDataSource(fis.getFD());
+                        }
+                        
+                        try (FileInputStream fis = new FileInputStream(clipUri.getPath())) {
+                            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                            mmr.setDataSource(fis.getFD());
+                            String rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                            if (rot != null) {
+                                muxer.setOrientationHint(Integer.parseInt(rot));
+                            }
+                            mmr.release();
+                        } catch (Exception ignored) {}
                         
                         int videoTrackIndex = -1;
                         for (int i = 0; i < extractor.getTrackCount(); i++) {
@@ -256,6 +269,7 @@ public class RecordingController {
                             String mime = format.getString(MediaFormat.KEY_MIME);
                             if (mime != null && mime.startsWith("video/")) {
                                 extractor.selectTrack(i);
+                                format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
                                 videoTrackIndex = muxer.addTrack(format);
                                 break;
                             }
@@ -266,14 +280,27 @@ public class RecordingController {
                             ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE_BYTES);
                             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
                             double stretchFactor = (double) currentFps / 30.0;
+                            long firstSampleTimeUs = -1;
+                            long lastPtsUs = 0;
                             
                             while (true) {
                                 int sampleSize = extractor.readSampleData(buffer, 0);
                                 if (sampleSize < 0) break;
                                 
+                                long sampleTimeUs = extractor.getSampleTime();
+                                if (firstSampleTimeUs < 0) {
+                                    firstSampleTimeUs = sampleTimeUs;
+                                }
+                                long relativeTimeUs = sampleTimeUs - firstSampleTimeUs;
+                                long stretchedPts = (long) (relativeTimeUs * stretchFactor);
+                                if (stretchedPts <= lastPtsUs && stretchedPts > 0) {
+                                    stretchedPts = lastPtsUs + 1000;
+                                }
+                                lastPtsUs = stretchedPts;
+                                
                                 bufferInfo.offset = 0;
                                 bufferInfo.size = sampleSize;
-                                bufferInfo.presentationTimeUs = (long) (extractor.getSampleTime() * stretchFactor);
+                                bufferInfo.presentationTimeUs = stretchedPts;
                                 bufferInfo.flags = extractor.getSampleFlags();
                                 muxer.writeSampleData(videoTrackIndex, buffer, bufferInfo);
                                 extractor.advance();
@@ -321,7 +348,8 @@ public class RecordingController {
         new Thread(() -> {
             try {
                 String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-                String mergedFileName = "VID_" + timestamp + ".mp4";
+                String prefix = isSlowMotion ? "SLOMO_" : "VID_";
+                String mergedFileName = prefix + timestamp + ".mp4";
                 File mergedFile = new File(context.getExternalFilesDir(null), mergedFileName);
 
                 MediaMuxer muxer = new MediaMuxer(mergedFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -332,25 +360,30 @@ public class RecordingController {
                 int sourceAudioTrack = -1;
 
                 MediaExtractor firstExtractor = new MediaExtractor();
-                firstExtractor.setDataSource(context, recordedClips.get(0), null);
+                try (FileInputStream fis = new FileInputStream(recordedClips.get(0).getPath())) {
+                    firstExtractor.setDataSource(fis.getFD());
+                }
                 
                 for (int i = 0; i < firstExtractor.getTrackCount(); i++) {
                     MediaFormat format = firstExtractor.getTrackFormat(i);
                     String mime = format.getString(MediaFormat.KEY_MIME);
                     if (mime != null && mime.startsWith("video/")) {
                         sourceVideoTrack = i;
+                        if (isSlowMotion && currentFps > 30) {
+                            format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+                        }
                         videoTrackIndex = muxer.addTrack(format);
-                    } else if (mime != null && mime.startsWith("audio/")) {
+                    } else if (mime != null && mime.startsWith("audio/") && !isSlowMotion) {
                         sourceAudioTrack = i;
                         audioTrackIndex = muxer.addTrack(format);
                     }
                 }
                 firstExtractor.release();
 
-                try {
-                    android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
-                    mmr.setDataSource(context, recordedClips.get(0));
-                    String rot = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                try (FileInputStream fis = new FileInputStream(recordedClips.get(0).getPath())) {
+                    MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                    mmr.setDataSource(fis.getFD());
+                    String rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
                     if (rot != null) {
                         muxer.setOrientationHint(Integer.parseInt(rot));
                     }
@@ -365,7 +398,9 @@ public class RecordingController {
 
                 for (Uri clipUri : recordedClips) {
                     MediaExtractor extractor = new MediaExtractor();
-                    extractor.setDataSource(context, clipUri, null);
+                    try (FileInputStream fis = new FileInputStream(clipUri.getPath())) {
+                        extractor.setDataSource(fis.getFD());
+                    }
 
                     long clipMaxPtsUs = 0;
 
@@ -376,6 +411,7 @@ public class RecordingController {
                         boolean isAudio = mime != null && mime.startsWith("audio/");
 
                         if (!isVideo && !isAudio) continue;
+                        if (isAudio && isSlowMotion) continue;
 
                         int targetTrack = isVideo ? videoTrackIndex : audioTrackIndex;
                         if (targetTrack < 0) continue;
@@ -383,15 +419,29 @@ public class RecordingController {
                         extractor.selectTrack(i);
                         extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
 
+                        long firstSampleTimeUs = -1;
+                        long lastTrackPtsUs = 0;
+
                         while (true) {
                             int sampleSize = extractor.readSampleData(buffer, 0);
                             if (sampleSize < 0) break;
 
-                            long presentationTimeUs = extractor.getSampleTime();
-                            long finalPts = presentationTimeUs;
-                            if (isSlowMotion && currentFps > 30) {
-                                finalPts = (long) (presentationTimeUs * ((double) currentFps / 30.0));
+                            long sampleTimeUs = extractor.getSampleTime();
+                            long finalPts;
+                            if (isVideo && isSlowMotion && currentFps > 30) {
+                                if (firstSampleTimeUs < 0) {
+                                    firstSampleTimeUs = sampleTimeUs;
+                                }
+                                long relativeTimeUs = sampleTimeUs - firstSampleTimeUs;
+                                finalPts = (long) (relativeTimeUs * ((double) currentFps / 30.0));
+                                if (finalPts <= lastTrackPtsUs && finalPts > 0) {
+                                    finalPts = lastTrackPtsUs + 1000;
+                                }
+                                lastTrackPtsUs = finalPts;
+                            } else {
+                                finalPts = sampleTimeUs;
                             }
+
                             if (finalPts > clipMaxPtsUs) {
                                 clipMaxPtsUs = finalPts;
                             }

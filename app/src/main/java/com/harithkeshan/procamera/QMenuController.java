@@ -503,9 +503,28 @@ public class QMenuController {
             tv.setText(option);
 
             boolean isUnsupported = option.contains("[Unsupported]") || option.contains("No Flash") || option.contains("No EIS") || option.contains("No AF/MF");
+
+            // Dynamic Slo-Mo capability interlock
+            if (currentMode == Mode.SLO_MO && capabilityManager != null) {
+                if ("speed".equals(config.id)) {
+                    TileConfig resTile = getTile(Mode.SLO_MO, "res");
+                    String activeRes = resTile != null ? resTile.currentValue : "1080p FHD";
+                    if (!capabilityManager.isFpsSupportedForResolution(activeRes, option)) {
+                        isUnsupported = true;
+                    }
+                } else if ("res".equals(config.id)) {
+                    TileConfig speedTile = getTile(Mode.SLO_MO, "speed");
+                    String activeSpeed = speedTile != null ? speedTile.currentValue : "120 FPS (4x)";
+                    if (!capabilityManager.isFpsSupportedForResolution(option, activeSpeed)) {
+                        isUnsupported = true;
+                    }
+                }
+            }
+
             boolean isSelected = !isUnsupported && (option.equals(config.currentValue) || option.startsWith(config.currentValue));
 
             if (isUnsupported) {
+                tv.setText(option.contains("[Unsupported]") ? option : option + " [Unsupported]");
                 tv.setTextColor(Color.parseColor("#4DFFFFFF"));
                 tv.setTypeface(null, android.graphics.Typeface.NORMAL);
                 indicator.setVisibility(View.INVISIBLE);
@@ -515,57 +534,11 @@ public class QMenuController {
                 tv.setTextColor(ContextCompat.getColor(context, R.color.brand_amber));
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
                 indicator.setVisibility(View.VISIBLE);
-                itemView.setOnClickListener(v -> {
-                    HapticFeedbackManager.getInstance(context).performDialTick(v);
-                    setTileValue(currentMode, config.id, option);
-                    if ("res".equals(config.id)) {
-                        this.selectedResolution = option;
-                        if (capabilityManager != null) {
-                            TileConfig fpsTile = getTile(currentMode, "fps");
-                            if (fpsTile != null) {
-                                String fallbackFps = capabilityManager.getFallbackFpsForResolution(option, fpsTile.currentValue);
-                                setTileValue(currentMode, "fps", fallbackFps);
-                            }
-                        }
-                    } else if ("res_fps".equals(config.id)) {
-                        if (option.contains("4K")) this.selectedResolution = "4K UHD";
-                        else if (option.contains("720p")) this.selectedResolution = "720p HD";
-                        else this.selectedResolution = "1080p FHD";
-                    }
-                    config.currentValue = option;
-                    popupWindow.dismiss();
-                    updateMode(currentMode);
-                    if (listener != null) {
-                        listener.onSettingChanged(currentMode, config.id, option);
-                    }
-                });
+                itemView.setOnClickListener(v -> handleOptionSelection(config, option, popupWindow, v));
             } else {
                 tv.setTextColor(Color.WHITE);
                 indicator.setVisibility(View.INVISIBLE);
-                itemView.setOnClickListener(v -> {
-                    HapticFeedbackManager.getInstance(context).performDialTick(v);
-                    setTileValue(currentMode, config.id, option);
-                    if ("res".equals(config.id)) {
-                        this.selectedResolution = option;
-                        if (capabilityManager != null) {
-                            TileConfig fpsTile = getTile(currentMode, "fps");
-                            if (fpsTile != null) {
-                                String fallbackFps = capabilityManager.getFallbackFpsForResolution(option, fpsTile.currentValue);
-                                setTileValue(currentMode, "fps", fallbackFps);
-                            }
-                        }
-                    } else if ("res_fps".equals(config.id)) {
-                        if (option.contains("4K")) this.selectedResolution = "4K UHD";
-                        else if (option.contains("720p")) this.selectedResolution = "720p HD";
-                        else this.selectedResolution = "1080p FHD";
-                    }
-                    config.currentValue = option;
-                    popupWindow.dismiss();
-                    updateMode(currentMode);
-                    if (listener != null) {
-                        listener.onSettingChanged(currentMode, config.id, option);
-                    }
-                });
+                itemView.setOnClickListener(v -> handleOptionSelection(config, option, popupWindow, v));
             }
 
             optionsContainer.addView(itemView);
@@ -575,6 +548,56 @@ public class QMenuController {
         int[] location = new int[2];
         anchorTile.getLocationOnScreen(location);
         popupWindow.showAtLocation(anchorTile, Gravity.NO_GRAVITY, location[0], location[1] - (config.options.size() * 44 + 40));
+    }
+
+    private void handleOptionSelection(TileConfig config, String option, PopupWindow popupWindow, View v) {
+        HapticFeedbackManager.getInstance(context).performDialTick(v);
+        setTileValue(currentMode, config.id, option);
+
+        if ("res".equals(config.id)) {
+            this.selectedResolution = option;
+            if (capabilityManager != null) {
+                if (currentMode == Mode.SLO_MO) {
+                    TileConfig speedTile = getTile(Mode.SLO_MO, "speed");
+                    if (speedTile != null && !capabilityManager.isFpsSupportedForResolution(option, speedTile.currentValue)) {
+                        String fallbackSpeed = capabilityManager.getFallbackSpeedForResolution(option);
+                        setTileValue(Mode.SLO_MO, "speed", fallbackSpeed);
+                        if (listener != null) {
+                            listener.onSettingChanged(Mode.SLO_MO, "speed", fallbackSpeed);
+                        }
+                    }
+                } else {
+                    TileConfig fpsTile = getTile(currentMode, "fps");
+                    if (fpsTile != null) {
+                        String fallbackFps = capabilityManager.getFallbackFpsForResolution(option, fpsTile.currentValue);
+                        setTileValue(currentMode, "fps", fallbackFps);
+                    }
+                }
+            }
+        } else if ("speed".equals(config.id) && currentMode == Mode.SLO_MO) {
+            if (capabilityManager != null) {
+                TileConfig resTile = getTile(Mode.SLO_MO, "res");
+                if (resTile != null && !capabilityManager.isFpsSupportedForResolution(resTile.currentValue, option)) {
+                    String fallbackRes = capabilityManager.getFallbackResolutionForFps(option);
+                    setTileValue(Mode.SLO_MO, "res", fallbackRes);
+                    this.selectedResolution = fallbackRes;
+                    if (listener != null) {
+                        listener.onSettingChanged(Mode.SLO_MO, "res", fallbackRes);
+                    }
+                }
+            }
+        } else if ("res_fps".equals(config.id)) {
+            if (option.contains("4K")) this.selectedResolution = "4K UHD";
+            else if (option.contains("720p")) this.selectedResolution = "720p HD";
+            else this.selectedResolution = "1080p FHD";
+        }
+
+        config.currentValue = option;
+        popupWindow.dismiss();
+        updateMode(currentMode);
+        if (listener != null) {
+            listener.onSettingChanged(currentMode, config.id, option);
+        }
     }
 
     private class QMenuPagerAdapter extends RecyclerView.Adapter<QMenuPagerAdapter.PageViewHolder> {

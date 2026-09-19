@@ -668,8 +668,27 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         } else if (mode == QMenuController.Mode.SLO_MO) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            currentFps = 120;
-            chipResFps.setText(currentResolution + " 120fps (4x)");
+            if (qMenuController != null) {
+                QMenuController.TileConfig resTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "res");
+                if (resTile != null) {
+                    currentResolution = resTile.currentValue;
+                } else {
+                    currentResolution = "1080p FHD";
+                }
+                QMenuController.TileConfig speedTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "speed");
+                if (speedTile != null) {
+                    if (speedTile.currentValue.contains("240")) currentFps = 240;
+                    else if (speedTile.currentValue.contains("120")) currentFps = 120;
+                    else currentFps = 60;
+                } else {
+                    currentFps = 120;
+                }
+            } else {
+                currentResolution = "1080p FHD";
+                currentFps = 120;
+            }
+            int multiplier = Math.max(1, currentFps / 30);
+            chipResFps.setText(currentResolution + " " + currentFps + "fps (" + multiplier + "x)");
         } else if (mode == QMenuController.Mode.TIMELAPSE) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             chipResFps.setText("4K 1s");
@@ -719,16 +738,22 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     DeviceCapabilityManager caps = cameraController.getCapabilityManager();
                     if (!caps.isFpsSupportedForResolution(currentResolution, currentFps + " FPS")) {
                         String fallback = caps.getFallbackFpsForResolution(currentResolution, currentFps + " FPS");
-                        if (fallback.contains("60")) currentFps = 60;
+                        if (fallback.contains("240")) currentFps = 240;
+                        else if (fallback.contains("120")) currentFps = 120;
+                        else if (fallback.contains("60")) currentFps = 60;
                         else if (fallback.contains("30")) currentFps = 30;
                         else if (fallback.contains("24")) currentFps = 24;
-                        else if (fallback.contains("120")) currentFps = 120;
                     }
                 }
                 if (qMenuController != null) {
                     qMenuController.setSelectedResolution(currentResolution);
                 }
-                chipResFps.setText(currentResolution + " " + currentFps);
+                if (currentAppMode == QMenuController.Mode.SLO_MO) {
+                    int factor = Math.max(1, currentFps / 30);
+                    chipResFps.setText(currentResolution + " " + currentFps + "fps (" + factor + "x)");
+                } else {
+                    chipResFps.setText(currentResolution + " " + currentFps);
+                }
                 startCameraSource();
                 break;
             case "fps":
@@ -744,7 +769,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     if (newValue.contains("240")) currentFps = 240;
                     else if (newValue.contains("120")) currentFps = 120;
                     else currentFps = 60;
-                    chipResFps.setText(currentResolution + " " + currentFps + "fps");
+                    int factor = Math.max(1, currentFps / 30);
+                    chipResFps.setText(currentResolution + " " + currentFps + "fps (" + factor + "x)");
                     startCameraSource();
                 }
                 break;

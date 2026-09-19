@@ -117,6 +117,9 @@ public class DeviceCapabilityManager {
                             if (r.getUpper() >= 120) {
                                 this.is120FpsSupported = true;
                             }
+                            if (r.getUpper() >= 240) {
+                                this.is240FpsSupported = true;
+                            }
                         }
                     }
 
@@ -221,6 +224,7 @@ public class DeviceCapabilityManager {
     public boolean is720pSupported() { return is720pSupported; }
     public boolean is60FpsSupported() { return is60FpsSupported; }
     public boolean is120FpsSupported() { return is120FpsSupported; }
+    public boolean is240FpsSupported() { return is240FpsSupported; }
     public boolean hasFlashUnit() { return hasFlashUnit; }
     public boolean supportsManualSensor() { return supportsManualSensor; }
     public boolean supportsManualFocus() { return supportsManualFocus; }
@@ -246,6 +250,7 @@ public class DeviceCapabilityManager {
 
     public boolean isFpsSupportedForResolution(String resolution, String fps) {
         if (resolution == null || fps == null) return false;
+        boolean is240 = fps.contains("240");
         boolean is120 = fps.contains("120");
         boolean is60 = fps.contains("60");
         boolean is30 = fps.contains("30");
@@ -253,16 +258,18 @@ public class DeviceCapabilityManager {
 
         if (resolution.contains("4K")) {
             if (!is4kSupported) return false;
-            if (is120) return false; // 4K 120fps is generally not supported on phones
+            if (is240 || is120) return false; // 4K slow-mo is not supported on mobile hardware
             if (is60) return is60FpsSupported && !isFrontCamera;
             return is30 || is24;
         } else if (resolution.contains("1080p") || resolution.contains("FHD")) {
             if (!is1080pSupported) return false;
+            if (is240) return false; // 1080p 240fps is not supported on this ISP tier
             if (is120) return is120FpsSupported;
             if (is60) return is60FpsSupported;
             return is30 || is24;
         } else if (resolution.contains("720p") || resolution.contains("HD")) {
             if (!is720pSupported) return false;
+            if (is240) return is240FpsSupported;
             if (is120) return is120FpsSupported;
             if (is60) return is60FpsSupported;
             return is30 || is24;
@@ -277,5 +284,20 @@ public class DeviceCapabilityManager {
         if (isFpsSupportedForResolution(resolution, "60 FPS")) return "60 FPS";
         if (isFpsSupportedForResolution(resolution, "30 FPS")) return "30 FPS";
         return "24 FPS Cinema";
+    }
+
+    public String getFallbackResolutionForFps(String fps) {
+        if (fps != null && fps.contains("240")) {
+            return "720p HD";
+        }
+        if (is1080pSupported) return "1080p FHD";
+        return "720p HD";
+    }
+
+    public String getFallbackSpeedForResolution(String resolution) {
+        if (resolution != null && resolution.contains("1080p")) {
+            return is120FpsSupported ? "120 FPS (4x)" : "60 FPS (2x)";
+        }
+        return is240FpsSupported ? "240 FPS (8x)" : (is120FpsSupported ? "120 FPS (4x)" : "60 FPS (2x)");
     }
 }
