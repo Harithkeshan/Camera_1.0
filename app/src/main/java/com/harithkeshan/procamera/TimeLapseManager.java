@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.widget.Toast;
 
 import androidx.camera.core.CameraControl;
 import androidx.camera.core.CameraInfo;
@@ -93,10 +94,14 @@ public class TimeLapseManager {
 
     // ── State ────────────────────────────────────────────────────
     public enum TLMode { FAST, NORMAL, SLOW, CUSTOM }
+    public enum AeMode { ANTI_FLICKER, FIXED_LOCK, AUTO }
 
-    private TLMode currentMode    = TLMode.NORMAL;
-    private int    customInterval = INTERVAL_NORMAL;  // used when mode == CUSTOM
-    private boolean isRecording   = false;
+    private TLMode currentMode         = TLMode.NORMAL;
+    private AeMode aeMode              = AeMode.ANTI_FLICKER;
+    private int    customInterval      = INTERVAL_NORMAL;  // used when mode == CUSTOM
+    private int    targetMaxFrames     = 0;                // 0 = unlimited
+    private String resolutionSetting   = "4K UHD";
+    private boolean isRecording        = false;
 
     // ── Dependencies ─────────────────────────────────────────────
     private final Context        context;
@@ -173,6 +178,27 @@ public class TimeLapseManager {
         this.currentMode = mode;
     }
 
+    public void setAeMode(AeMode mode) {
+        this.aeMode = mode;
+    }
+
+    public void setTargetClipLengthSeconds(int clipSeconds) {
+        if (clipSeconds <= 0) {
+            this.targetMaxFrames = 0;
+        } else {
+            this.targetMaxFrames = clipSeconds * OUTPUT_FPS;
+        }
+    }
+
+    public void setResolution(String res) {
+        this.resolutionSetting = res;
+    }
+
+    public void setIntervalSeconds(int seconds) {
+        this.customInterval = Math.max(1, seconds) * 1000;
+        this.currentMode = TLMode.CUSTOM;
+    }
+
     /**
      * Sets a custom interval in seconds (1–60).
      * Automatically switches mode to CUSTOM.
@@ -202,6 +228,10 @@ public class TimeLapseManager {
         return frameCount;
     }
 
+    public int getTargetClipSeconds() {
+        return targetMaxFrames > 0 ? (targetMaxFrames / OUTPUT_FPS) : 0;
+    }
+
     /**
      * Returns the hint string shown below the interval buttons based on current state.
      */
@@ -219,14 +249,23 @@ public class TimeLapseManager {
 
     /** Starts capturing frames. Call this when user taps START TIME-LAPSE */
     public void start() {
-        if (isRecording || imageCapture == null) return;
+        if (isRecording) return;
+        if (imageCapture == null) {
+            Log.e(TAG, "Cannot start time-lapse: ImageCapture is not bound!");
+            mainHandler.post(() -> {
+                if (callback != null) callback.onError("Camera not ready for Time-Lapse");
+            });
+            return;
+        }
 
         isRecording  = true;
         frameCount   = 0;
         capturedFrames.clear();
 
         // Fresh temp directory for this session's frames
-        framesDir = new File(context.getExternalFilesDir(null), "tl_frames_" + System.currentTimeMillis());
+        File baseDir = context.getExternalFilesDir(null);
+        if (baseDir == null) baseDir = context.getFilesDir();
+        framesDir = new File(baseDir, "tl_frames_" + System.currentTimeMillis());
         //noinspection ResultOfMethodCallIgnored
         framesDir.mkdirs();
 
@@ -238,7 +277,8 @@ public class TimeLapseManager {
             }
         }
 
-        scheduleNextCapture();
+        // Immediately capture the first frame (t=0), subsequent frames are scheduled by interval
+        captureFrame();
     }
 
     /** Stops capturing and triggers stitching */
@@ -285,9 +325,19 @@ public class TimeLapseManager {
     }
 
     private void captureFrame() {
-        if (!isRecording || imageCapture == null) return;
+        if (!isRecording) return;
+        if (imageCapture == null) {
+            Log.e(TAG, "Cannot capture frame: imageCapture is null");
+            mainHandler.post(() -> {
+                if (callback != null) callback.onError("Camera capture lost");
+            });
+            stop();
+            return;
+        }
 
-        smoothRampExposure();
+        if (aeMode == AeMode.ANTI_FLICKER) {
+            smoothRampExposure();
+        }
 
         File frameFile = new File(framesDir, String.format(Locale.US, "frame_%05d.jpg", frameCount));
         ImageCapture.OutputFileOptions options =
@@ -303,6 +353,15 @@ public class TimeLapseManager {
                 mainHandler.post(() -> {
                     if (callback != null) callback.onFrameCaptured(frameCount);
                 });
+
+                if (targetMaxFrames > 0 && frameCount >= targetMaxFrames) {
+                    mainHandler.post(() -> {
+                        Toast.makeText(context, "Target clip length reached (" + (targetMaxFrames / OUTPUT_FPS) + "s)", Toast.LENGTH_SHORT).show();
+                        stop();
+                    });
+                    return;
+                }
+
                 scheduleNextCapture();
             }
 
@@ -329,6 +388,7 @@ public class TimeLapseManager {
     }
 
     public void feedLuma(double luma) {
+        if (aeMode != AeMode.ANTI_FLICKER) return;
         if (cameraInfo == null) return;
         ExposureState es = cameraInfo.getExposureState();
         if (!es.isExposureCompensationSupported()) return;
@@ -347,20 +407,14 @@ public class TimeLapseManager {
         if (capturedFrames.isEmpty()) return;
 
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        File outputFile  = new File(context.getExternalFilesDir(null), "TL_" + timestamp + ".mp4");
+        File baseDir = context.getExternalFilesDir(null);
+        if (baseDir == null) baseDir = context.getFilesDir();
+        File outputFile  = new File(baseDir, "TL_" + timestamp + ".mp4");
 
         MediaCodec encoder = null;
         MediaMuxer muxer   = null;
 
         try {
-            // Target 9:16 portrait
-            int width = 1080;
-            int height = 1920;
-            float targetRatio = 9f / 16f;
-
-            // Prepare reusable stitching assets
-            prepareStitchingAssets(width, height);
-
             // ── 1. Get rotation from first frame ──
             ExifInterface exif = new ExifInterface(capturedFrames.get(0).getAbsolutePath());
             int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
@@ -371,20 +425,78 @@ public class TimeLapseManager {
                 case ExifInterface.ORIENTATION_ROTATE_270: rotationDegrees = 270; break;
             }
 
+            boolean isPortrait = (rotationDegrees == 90 || rotationDegrees == 270);
+
+            // Determine dimensions based on resolution setting
+            int shortDim = 1080;
+            int longDim = 1920;
+            int bitRate = 12_000_000;
+
+            if (resolutionSetting != null) {
+                if (resolutionSetting.contains("4K")) {
+                    shortDim = 2160;
+                    longDim = 3840;
+                    bitRate = 30_000_000;
+                } else if (resolutionSetting.contains("720p")) {
+                    shortDim = 720;
+                    longDim = 1280;
+                    bitRate = 6_000_000;
+                }
+            }
+
+            int width = isPortrait ? shortDim : longDim;
+            int height = isPortrait ? longDim : shortDim;
+
             // ── 2. Find a working encoder + YUV color format ──
             String[] encoderNameHolder = {null};
-            int colorFormat = findWorkingAvcEncoder(encoderNameHolder);
-            String encoderName = encoderNameHolder[0];
-            Log.d(TAG, "Stitching using " + encoderName + " at " + width + "x" + height);
+            int colorFormat = findWorkingAvcEncoder(encoderNameHolder, width, height);
+
+            // Fallback to 1080p if 4K resolution is not supported by hardware/software encoder
+            if (shortDim == 2160 && (encoderNameHolder[0] == null || encoderNameHolder[0].contains("google"))) {
+                shortDim = 1080;
+                longDim = 1920;
+                width = isPortrait ? shortDim : longDim;
+                height = isPortrait ? longDim : shortDim;
+                bitRate = 12_000_000;
+                colorFormat = findWorkingAvcEncoder(encoderNameHolder, width, height);
+            }
+
+            // Prepare reusable stitching assets
+            prepareStitchingAssets(width, height);
 
             MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 10_000_000); // High quality 10Mbps
+            format.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
             format.setInteger(MediaFormat.KEY_FRAME_RATE, OUTPUT_FPS);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
 
-            encoder = MediaCodec.createByCodecName(encoderName);
-            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            if (encoderNameHolder[0] != null) {
+                try {
+                    encoder = MediaCodec.createByCodecName(encoderNameHolder[0]);
+                } catch (Exception e) {
+                    Log.w(TAG, "Codec " + encoderNameHolder[0] + " creation failed, fallback to type");
+                    encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+                }
+            } else {
+                encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+            }
+
+            try {
+                encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            } catch (Exception configEx) {
+                Log.w(TAG, "Codec configure failed at " + width + "x" + height + ", falling back to 1080p/720p: " + configEx.getMessage());
+                if (width > 1280 || height > 1280) {
+                    width = isPortrait ? 720 : 1280;
+                    height = isPortrait ? 1280 : 720;
+                    format.setInteger(MediaFormat.KEY_WIDTH, width);
+                    format.setInteger(MediaFormat.KEY_HEIGHT, height);
+                    format.setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000);
+                    prepareStitchingAssets(width, height);
+                    encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                } else {
+                    throw configEx;
+                }
+            }
             encoder.start();
 
             muxer = new MediaMuxer(outputFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -399,6 +511,8 @@ public class TimeLapseManager {
             BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
 
             // ── 3. Feed each frame ────────────
+            int totalFrames = capturedFrames.size();
+            int repeatFactor = Math.max(1, (30 + totalFrames - 1) / totalFrames);
             for (File frameFile : capturedFrames) {
                 if (!frameFile.exists() || frameFile.length() == 0) continue;
                 
@@ -415,17 +529,19 @@ public class TimeLapseManager {
                 drawProcessedFrame(srcBmp, rotationDegrees, width, height);
                 srcBmp.recycle();
 
-                int inputIndex = encoder.dequeueInputBuffer(10_000);
-                if (inputIndex >= 0) {
-                    ByteBuffer inputBuf = encoder.getInputBuffer(inputIndex);
-                    if (inputBuf != null) {
-                        inputBuf.clear();
-                        bitmapToYuvOptimized(targetBitmap, inputBuf, width, height, colorFormat);
-                        encoder.queueInputBuffer(inputIndex, 0, width * height * 3 / 2, presentationUs, 0);
-                        presentationUs += frameDurationUs;
+                for (int rep = 0; rep < repeatFactor; rep++) {
+                    int inputIndex = encoder.dequeueInputBuffer(10_000);
+                    if (inputIndex >= 0) {
+                        ByteBuffer inputBuf = encoder.getInputBuffer(inputIndex);
+                        if (inputBuf != null) {
+                            inputBuf.clear();
+                            bitmapToYuvOptimized(targetBitmap, inputBuf, width, height, colorFormat);
+                            encoder.queueInputBuffer(inputIndex, 0, width * height * 3 / 2, presentationUs, 0);
+                            presentationUs += frameDurationUs;
+                        }
                     }
+                    drainEncoder(encoder, muxer, bufferInfo, false, trackIndex, muxerStarted);
                 }
-                drainEncoder(encoder, muxer, bufferInfo, false, trackIndex, muxerStarted);
             }
 
             // ── 4. Finalize ─────────────────────────────
@@ -435,12 +551,19 @@ public class TimeLapseManager {
             }
             drainEncoder(encoder, muxer, bufferInfo, true, trackIndex, muxerStarted);
 
-            encoder.stop();
-            encoder.release();
+            try { encoder.stop(); } catch (Exception ignored) {}
+            try { encoder.release(); } catch (Exception ignored) {}
             encoder = null;
-            if (muxerStarted[0]) muxer.stop();
-            muxer.release();
+
+            if (muxerStarted[0]) {
+                try { muxer.stop(); } catch (Exception ignored) {}
+            }
+            try { muxer.release(); } catch (Exception ignored) {}
             muxer = null;
+
+            if (!outputFile.exists() || outputFile.length() == 0) {
+                throw new Exception("Encoder produced empty video file");
+            }
 
             Uri savedUri = copyToGallery(outputFile, "TL_" + timestamp + ".mp4");
             //noinspection ResultOfMethodCallIgnored
@@ -463,6 +586,9 @@ public class TimeLapseManager {
             yArr = new byte[width * height];
             uArr = new byte[width * height / 4];
             vArr = new byte[width * height / 4];
+            if (targetBitmap != null && !targetBitmap.isRecycled()) {
+                targetBitmap.recycle();
+            }
             targetBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             targetCanvas = new Canvas(targetBitmap);
             targetPaint  = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -555,14 +681,14 @@ public class TimeLapseManager {
     }
 
     @SuppressWarnings("deprecation")
-    private int findWorkingAvcEncoder(String[] encoderNameHolder) {
+    private int findWorkingAvcEncoder(String[] encoderNameHolder, int width, int height) {
         int[] preferredFormats = {
                 android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
                 android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
                 android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
         };
 
-        android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS);
+        android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
 
         for (int pass = 0; pass < 2; pass++) {
             for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
@@ -575,7 +701,15 @@ public class TimeLapseManager {
 
                 for (String type : info.getSupportedTypes()) {
                     if (!type.equalsIgnoreCase(android.media.MediaFormat.MIMETYPE_VIDEO_AVC)) continue;
-                    android.media.MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(type);
+                    android.media.MediaCodecInfo.CodecCapabilities caps = null;
+                    try {
+                        caps = info.getCapabilitiesForType(type);
+                    } catch (Exception ignored) {}
+                    if (caps == null) continue;
+
+                    if (caps.getVideoCapabilities() != null && !caps.getVideoCapabilities().isSizeSupported(width, height)) {
+                        continue;
+                    }
                     java.util.Set<Integer> supported = new java.util.HashSet<>();
                     for (int fmt : caps.colorFormats) supported.add(fmt);
 
@@ -588,8 +722,8 @@ public class TimeLapseManager {
                 }
             }
         }
-        encoderNameHolder[0] = "OMX.google.h264.encoder";
-        return android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar;
+        encoderNameHolder[0] = null;
+        return android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar;
     }
 
     @SuppressWarnings("deprecation")
@@ -600,10 +734,15 @@ public class TimeLapseManager {
     private void drainEncoder(MediaCodec encoder, MediaMuxer muxer, MediaCodec.BufferInfo info,
                               boolean endOfStream, int[] trackRef, boolean[] startedRef) {
         final int TIMEOUT_US = 10_000;
+        int eosTries = 0;
         while (true) {
             int outIndex = encoder.dequeueOutputBuffer(info, TIMEOUT_US);
             if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!endOfStream) break;
+                if (++eosTries > 30) {
+                    Log.w(TAG, "Encoder EOS drain timeout reached");
+                    break;
+                }
             } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 if (!startedRef[0]) {
                     trackRef[0] = muxer.addTrack(encoder.getOutputFormat());
@@ -626,21 +765,71 @@ public class TimeLapseManager {
     }
 
     private Uri copyToGallery(File file, String displayName) throws Exception {
+        if (!file.exists() || file.length() == 0) {
+            throw new Exception("Source video file is missing or empty");
+        }
+
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
         values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+        long nowSeconds = System.currentTimeMillis() / 1000;
+        long nowMillis = System.currentTimeMillis();
+        values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
+        values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
+
+        File targetFile = null;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+            values.put(MediaStore.Video.VideoColumns.DATE_TAKEN, nowMillis);
+            values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        } else {
+            File moviesDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES);
+            File appDir = new File(moviesDir, "ProCameraApp");
+            if (!appDir.exists()) appDir.mkdirs();
+            targetFile = new File(appDir, displayName);
+            values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
+        }
 
         Uri uri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new Exception("Failed to create MediaStore entry");
 
         try (FileInputStream in = new FileInputStream(file);
              OutputStream out = context.getContentResolver().openOutputStream(uri)) {
-            if (out == null) throw new Exception("Could not open output stream");
-            byte[] buf = new byte[8192];
+            if (out == null) throw new Exception("Could not open MediaStore output stream");
+            byte[] buf = new byte[32768];
             int len;
             while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+            out.flush();
         }
+
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            values.clear();
+            values.put(MediaStore.Video.Media.IS_PENDING, 0);
+            context.getContentResolver().update(uri, values, null, null);
+        }
+
+        // Notify MediaScanner so galleries immediately discover and index the new video
+        try {
+            String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
+            if (realPath == null) {
+                try (android.database.Cursor cursor = context.getContentResolver().query(
+                        uri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        realPath = cursor.getString(0);
+                    }
+                }
+            }
+            if (realPath != null) {
+                android.media.MediaScannerConnection.scanFile(context,
+                        new String[]{realPath},
+                        new String[]{"video/mp4"},
+                        null);
+            }
+            android.content.Intent mediaScanIntent = new android.content.Intent(android.content.Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+            mediaScanIntent.setData(uri);
+            context.sendBroadcast(mediaScanIntent);
+        } catch (Exception ignored) {}
+
         return uri;
     }
 

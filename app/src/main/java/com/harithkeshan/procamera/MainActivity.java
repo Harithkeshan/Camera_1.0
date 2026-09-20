@@ -1,19 +1,32 @@
 package com.harithkeshan.procamera;
 
 import android.Manifest;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Log;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.SurfaceView;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -61,9 +74,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private ImageButton btnFlip;
     private ShapeableImageView btnGallery;
 
-    // Zoom Buttons
+    // Zoom Buttons & Smooth Fast Zoom Transition
     private LinearLayout zoomButtons;
     private TextView btnZoom05, btnZoom1, btnZoom2, btnZoom3;
+    private ValueAnimator zoomAnimator;
+    private ScaleGestureDetector scaleGestureDetector;
 
     // Mode Carousel & Fn
     private ImageButton btnFn;
@@ -95,6 +110,14 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
     private View dimOverlay;
 
+    // Timelapse AMOLED Blackout / Screen Dim
+    private View timelapseBlackoutOverlay;
+    private TextView tvBlackoutStatus;
+    private final Handler screenDimHandler = new Handler(Looper.getMainLooper());
+    private Runnable screenDimRunnable;
+    private String currentScreenDimSetting = "After 10s";
+    private boolean isDisplayDimmed = false;
+
     // Recording & Camera State
     private QMenuController.Mode currentAppMode = QMenuController.Mode.VIDEO;
     private boolean isFrontCamera = false;
@@ -124,8 +147,15 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private FaceDetectionAnalyzer faceDetectionAnalyzer;
     private CinematicBokehProcessor cinematicBokehProcessor;
     private TimeLapseManager timeLapseManager;
+    private Uri latestSavedUri;
     private AudioDeviceManager audioDeviceManager;
     private ExecutorService cameraExecutor;
+    private SurfaceView slomoSurfaceView;
+    private HighSpeedSlowMoManager highSpeedSlowMoManager;
+    private boolean isHighSpeedModeActive = false;
+    private boolean isHighSpeedSupportedOnDevice = true;
+    private AudioVuMeterView audioVuMeterView;
+    private AudioLevelMonitor audioLevelMonitor;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
     private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 101;
@@ -149,6 +179,44 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             faceOverlay.setVisibility(View.GONE);
         }
         timeLapseManager = new TimeLapseManager(this);
+        timeLapseManager.setCallback(new TimeLapseManager.Callback() {
+            @Override
+            public void onFrameCaptured(int frameCount) {
+                runOnUiThread(() -> {
+                    updateBlackoutStatus(frameCount);
+                    updateTimelapseHudTimer(frameCount);
+                });
+            }
+
+            @Override
+            public void onStitchingStarted() {
+                runOnUiThread(() -> {
+                    restoreTimelapseDisplay();
+                    btnRecord.setImageResource(R.drawable.ic_rec_idle);
+                    Toast.makeText(MainActivity.this, "Stitching Time-Lapse video...", Toast.LENGTH_SHORT).show();
+                });
+            }
+
+            @Override
+            public void onComplete(Uri savedUri) {
+                runOnUiThread(() -> {
+                    restoreTimelapseDisplay();
+                    btnRecord.setImageResource(R.drawable.ic_rec_idle);
+                    latestSavedUri = savedUri;
+                    updateGalleryThumbnail(savedUri);
+                    Toast.makeText(MainActivity.this, "Time-Lapse saved to Gallery!", Toast.LENGTH_LONG).show();
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    restoreTimelapseDisplay();
+                    btnRecord.setImageResource(R.drawable.ic_rec_idle);
+                    Toast.makeText(MainActivity.this, "Time-Lapse error: " + message, Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
         cinematicBokehProcessor = new CinematicBokehProcessor();
         cinematicBokehProcessor.setCallback((pixels, w, h, isFront) -> {
             runOnUiThread(() -> {
@@ -206,6 +274,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         zebraStripesOverlay = findViewById(R.id.zebraStripesOverlay);
         focusIndicatorView = findViewById(R.id.focusIndicatorView);
         tvSelfTimerCountdown = findViewById(R.id.tvSelfTimerCountdown);
+        slomoSurfaceView = findViewById(R.id.slomoSurfaceView);
 
         chipResFps = findViewById(R.id.chipResFps);
         if (chipResFps != null) {
@@ -270,10 +339,85 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         qmenuView = findViewById(R.id.qmenuView);
         dimOverlay = findViewById(R.id.dimOverlay);
+        timelapseBlackoutOverlay = findViewById(R.id.timelapseBlackoutOverlay);
+        tvBlackoutStatus = findViewById(R.id.tvBlackoutStatus);
+        if (timelapseBlackoutOverlay != null) {
+            timelapseBlackoutOverlay.setOnClickListener(v -> wakeDisplayTemporarily());
+        }
+        audioVuMeterView = findViewById(R.id.audioVuMeterView);
     }
 
     private void initControllers() {
         recordingController = new RecordingController(this, this);
+
+        audioLevelMonitor = new AudioLevelMonitor(this, (levelL, levelR, db) -> {
+            if (audioVuMeterView != null && audioVuMeterView.getVisibility() == View.VISIBLE) {
+                audioVuMeterView.setLevels(levelL, levelR, db);
+            }
+        });
+
+        recordingController.setAudioLevelListener((levelL, levelR, db) -> {
+            if (audioVuMeterView != null && audioVuMeterView.getVisibility() == View.VISIBLE) {
+                audioVuMeterView.setLevels(levelL, levelR, db);
+            }
+        });
+
+        highSpeedSlowMoManager = new HighSpeedSlowMoManager(this, new HighSpeedSlowMoManager.Callback() {
+            @Override
+            public void onSessionReady() {
+                runOnUiThread(() -> {
+                    if (btnRecord != null) btnRecord.setEnabled(true);
+                });
+            }
+
+            @Override
+            public void onRecordingStarted() {
+                runOnUiThread(() -> {
+                    btnRecord.setImageResource(R.drawable.ic_rec_stop);
+                    btnGallery.setImageResource(R.drawable.ic_rec_pause);
+                    if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
+                    tvTimer.setVisibility(View.VISIBLE);
+                    startTimer();
+                });
+            }
+
+            @Override
+            public void onRecordingStopped(Uri savedUri) {
+                runOnUiThread(() -> {
+                    btnRecord.setImageResource(R.drawable.ic_rec_idle);
+                    btnGallery.setImageResource(R.drawable.ic_rec_pause);
+                    stopTimer();
+                    tvTimer.setVisibility(View.GONE);
+                    if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.VISIBLE);
+                    if (savedUri != null) {
+                        latestSavedUri = savedUri;
+                        updateGalleryThumbnail(savedUri);
+                        Toast.makeText(MainActivity.this, "Hardware Slow Motion saved!", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    Log.w("MainActivity", "HighSpeed error: " + message);
+                    isHighSpeedSupportedOnDevice = false;
+                    isHighSpeedModeActive = false;
+                    if (highSpeedSlowMoManager != null) {
+                        highSpeedSlowMoManager.stop();
+                    }
+                    if (slomoSurfaceView != null) slomoSurfaceView.setVisibility(View.GONE);
+                    if (previewView != null) previewView.setVisibility(View.VISIBLE);
+                    startCameraSource();
+                    Toast.makeText(MainActivity.this, "Xiaomi HAL restricts sensor high-speed. Using cinematic slow-motion mode.", Toast.LENGTH_LONG).show();
+                });
+            }
+
+            @Override
+            public void onCameraClosed() {
+                // High speed camera completely released
+            }
+        });
 
         uiPanelController = new UiPanelController(this, dimOverlay, btnSettings, new UiPanelController.OnDeepSettingsListener() {
             @Override
@@ -483,17 +627,100 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         });
 
+        // Pinch-to-Zoom Gesture Detector
+        scaleGestureDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(@NonNull ScaleGestureDetector detector) {
+                if (cameraController == null) return false;
+                if (zoomAnimator != null && zoomAnimator.isRunning()) {
+                    zoomAnimator.cancel();
+                }
+                float currentZoom = cameraController.getCurrentZoom();
+                float scaleFactor = detector.getScaleFactor();
+                float targetZoom = currentZoom * scaleFactor;
+                float minZ = cameraController.getMinZoom();
+                float maxZ = cameraController.getMaxZoom();
+                targetZoom = Math.max(minZ, Math.min(targetZoom, maxZ));
+                cameraController.setZoom(targetZoom);
+                updateZoomButtonHighlightForRatio(targetZoom);
+                updateLensHud(targetZoom);
+                return true;
+            }
+        });
+
         previewView.setOnTouchListener((v, event) -> {
-            gestureDetector.onTouchEvent(event);
+            scaleGestureDetector.onTouchEvent(event);
+            if (!scaleGestureDetector.isInProgress()) {
+                gestureDetector.onTouchEvent(event);
+            }
             return true;
         });
     }
 
     private void setZoom(float zoomRatio, TextView selectedBtn) {
-        HapticFeedbackManager.getInstance(this).performLensSwitch(selectedBtn);
-        if (cameraController != null) {
-            cameraController.setZoom(zoomRatio);
+        setZoom(zoomRatio, selectedBtn, true);
+    }
+
+    private void setZoom(float zoomRatio, TextView selectedBtn, boolean animate) {
+        if (selectedBtn != null) {
+            HapticFeedbackManager.getInstance(this).performLensSwitch(selectedBtn);
+            // Google Pixel signature tactile micro-bounce on zoom button
+            selectedBtn.animate().cancel();
+            selectedBtn.setScaleX(0.85f);
+            selectedBtn.setScaleY(0.85f);
+            selectedBtn.animate()
+                    .scaleX(1.0f)
+                    .scaleY(1.0f)
+                    .setDuration(220)
+                    .setInterpolator(new OvershootInterpolator(1.2f))
+                    .start();
         }
+
+        updateZoomButtonHighlight(selectedBtn);
+        updateLensHud(zoomRatio);
+
+        if (currentAppMode == QMenuController.Mode.SLO_MO && isHighSpeedModeActive && highSpeedSlowMoManager != null) {
+            highSpeedSlowMoManager.setZoomRatio(zoomRatio);
+            return;
+        }
+
+        if (cameraController == null) return;
+
+        if (zoomAnimator != null && zoomAnimator.isRunning()) {
+            zoomAnimator.cancel();
+        }
+
+        float currentZoom = cameraController.getCurrentZoom();
+        if (!animate || Math.abs(currentZoom - zoomRatio) < 0.02f) {
+            cameraController.setZoom(zoomRatio);
+            return;
+        }
+
+        // Fast Zoom transition curve like Google Pixel (swift acceleration with smooth, buttery deceleration)
+        float diff = Math.abs(zoomRatio - currentZoom);
+        long duration = Math.min(240L, Math.max(160L, (long) (160L + diff * 35L)));
+
+        zoomAnimator = ValueAnimator.ofFloat(currentZoom, zoomRatio);
+        zoomAnimator.setDuration(duration);
+        zoomAnimator.setInterpolator(new DecelerateInterpolator(1.8f));
+        zoomAnimator.addUpdateListener(animation -> {
+            if (cameraController != null) {
+                float animatedZoom = (float) animation.getAnimatedValue();
+                cameraController.setZoom(animatedZoom);
+            }
+        });
+        zoomAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (cameraController != null) {
+                    cameraController.setZoom(zoomRatio);
+                }
+            }
+        });
+        zoomAnimator.start();
+    }
+
+    private void updateZoomButtonHighlight(TextView selectedBtn) {
         if (btnZoom05 != null) btnZoom05.setTextColor(Color.WHITE);
         if (btnZoom1 != null) btnZoom1.setTextColor(Color.WHITE);
         if (btnZoom2 != null) btnZoom2.setTextColor(Color.WHITE);
@@ -501,6 +728,26 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         if (selectedBtn != null) {
             selectedBtn.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
         }
+    }
+
+    private void updateZoomButtonHighlightForRatio(float zoomRatio) {
+        if (btnZoom05 != null) btnZoom05.setTextColor(Color.WHITE);
+        if (btnZoom1 != null) btnZoom1.setTextColor(Color.WHITE);
+        if (btnZoom2 != null) btnZoom2.setTextColor(Color.WHITE);
+        if (btnZoom3 != null) btnZoom3.setTextColor(Color.WHITE);
+
+        if (zoomRatio < 0.8f && btnZoom05 != null) {
+            btnZoom05.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        } else if (zoomRatio >= 0.8f && zoomRatio < 1.6f && btnZoom1 != null) {
+            btnZoom1.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        } else if (zoomRatio >= 1.6f && zoomRatio < 2.6f && btnZoom2 != null) {
+            btnZoom2.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        } else if (zoomRatio >= 2.6f && btnZoom3 != null) {
+            btnZoom3.setTextColor(ContextCompat.getColor(this, R.color.brand_amber));
+        }
+    }
+
+    private void updateLensHud(float zoomRatio) {
         if (tvLensValue != null) {
             if (zoomRatio < 0.9f) tvLensValue.setText("UW");
             else if (zoomRatio <= 1.5f) tvLensValue.setText("WIDE");
@@ -519,6 +766,14 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void selectMode(QMenuController.Mode mode, TextView selectedTab) {
+        if (recordingController != null && recordingController.isRecording()) {
+            Toast.makeText(this, "Please stop recording before switching modes", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (timeLapseManager != null && timeLapseManager.isRecording()) {
+            Toast.makeText(this, "Please stop timelapse before switching modes", Toast.LENGTH_SHORT).show();
+            return;
+        }
         cancelSelfTimer();
         HapticFeedbackManager.getInstance(this).performModeChange(selectedTab);
         this.currentAppMode = mode;
@@ -609,6 +864,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         }
 
+        if (currentAppMode == QMenuController.Mode.TIMELAPSE && mode != QMenuController.Mode.TIMELAPSE) {
+            if (timeLapseManager != null && timeLapseManager.isRecording()) {
+                timeLapseManager.stop();
+                restoreTimelapseDisplay();
+            }
+        }
+
         // Update default frame line ratio for mode
         if (guidelinesOverlay != null) {
             if (mode == QMenuController.Mode.PHOTO) {
@@ -625,8 +887,45 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             recordingController.setSlowMotion(mode == QMenuController.Mode.SLO_MO);
         }
 
+        // Audio VU Meter: Active only in video production modes (VIDEO, PRO, CINEMA)
+        boolean isAudioMode = (mode == QMenuController.Mode.VIDEO
+                || mode == QMenuController.Mode.PRO
+                || mode == QMenuController.Mode.CINEMA);
+
+        boolean isVuTileOn = true;
+        if (qMenuController != null && isAudioMode) {
+            QMenuController.TileConfig vuTile = qMenuController.getTile(mode, "vu_meter");
+            if (vuTile != null) {
+                isVuTileOn = vuTile.currentValue.contains("ON");
+            }
+        }
+
+        if (audioVuMeterView != null) {
+            audioVuMeterView.setVisibility((isAudioMode && isVuTileOn) ? View.VISIBLE : View.GONE);
+            if (qMenuController != null && isAudioMode) {
+                QMenuController.TileConfig audioTile = qMenuController.getTile(mode, "audio");
+                if (audioTile != null) {
+                    boolean isMute = audioTile.currentValue.contains("Mute");
+                    audioVuMeterView.setMuted(isMute);
+                    if (audioLevelMonitor != null) audioLevelMonitor.setMuted(isMute);
+                    if (recordingController != null) recordingController.setMuted(isMute);
+                }
+            }
+        }
+
+        if (isAudioMode && isVuTileOn) {
+            if (audioLevelMonitor != null && (recordingController == null || !recordingController.isRecording())) {
+                audioLevelMonitor.start();
+            }
+        } else {
+            if (audioLevelMonitor != null) {
+                audioLevelMonitor.stop();
+            }
+        }
+
         if (mode == QMenuController.Mode.PHOTO) {
             btnRecord.setImageResource(R.drawable.ic_shutter_photo);
+            currentFps = 30;
             updatePhotoHudChip();
         } else if (mode == QMenuController.Mode.CINEMA) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
@@ -673,7 +972,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (resTile != null) {
                     currentResolution = resTile.currentValue;
                 } else {
-                    currentResolution = "1080p FHD";
+                    currentResolution = "720p HD";
                 }
                 QMenuController.TileConfig speedTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "speed");
                 if (speedTile != null) {
@@ -683,22 +982,156 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 } else {
                     currentFps = 120;
                 }
+                if (cameraController != null && cameraController.getCapabilityManager() != null) {
+                    DeviceCapabilityManager caps = cameraController.getCapabilityManager();
+                    if (!caps.isFpsSupportedForResolution(currentResolution, currentFps + " FPS")) {
+                        String fallback = caps.getFallbackFpsForResolution(currentResolution, currentFps + " FPS");
+                        if (fallback.contains("120")) currentFps = 120;
+                        else if (fallback.contains("60")) currentFps = 60;
+                        else currentFps = 30;
+                    }
+                }
+                QMenuController.TileConfig guideTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "guide");
+                if (guideTile != null) {
+                    applyQMenuSetting("guide", guideTile.currentValue);
+                }
+                QMenuController.TileConfig gridTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "grid");
+                if (gridTile != null) {
+                    applyQMenuSetting("grid", gridTile.currentValue);
+                }
+                QMenuController.TileConfig levelTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "level");
+                if (levelTile != null) {
+                    applyQMenuSetting("level", levelTile.currentValue);
+                }
+                QMenuController.TileConfig centerTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "center_mark");
+                if (centerTile != null) {
+                    applyQMenuSetting("center_mark", centerTile.currentValue);
+                }
+                QMenuController.TileConfig oisTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "ois");
+                if (oisTile != null) {
+                    applyQMenuSetting("ois", oisTile.currentValue);
+                }
+                QMenuController.TileConfig torchTile = qMenuController.getTile(QMenuController.Mode.SLO_MO, "torch");
+                if (torchTile != null) {
+                    applyQMenuSetting("torch", torchTile.currentValue);
+                }
             } else {
-                currentResolution = "1080p FHD";
+                currentResolution = "720p HD";
                 currentFps = 120;
             }
             int multiplier = Math.max(1, currentFps / 30);
             chipResFps.setText(currentResolution + " " + currentFps + "fps (" + multiplier + "x)");
         } else if (mode == QMenuController.Mode.TIMELAPSE) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            chipResFps.setText("4K 1s");
+            QMenuController.TileConfig resTile = qMenuController != null ? qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "res") : null;
+            if (resTile != null) {
+                currentResolution = resTile.currentValue;
+            } else {
+                currentResolution = "4K UHD";
+            }
+            if (timeLapseManager != null) {
+                timeLapseManager.setResolution(currentResolution);
+            }
+            QMenuController.TileConfig speedTile = qMenuController != null ? qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "speed") : null;
+            String speedVal = speedTile != null ? speedTile.currentValue : "3s (90x)";
+            int intervalSec = 3;
+            if (speedVal.contains("1s")) intervalSec = 1;
+            else if (speedVal.contains("5s")) intervalSec = 5;
+            else if (speedVal.contains("10s")) intervalSec = 10;
+            else if (speedVal.contains("30s")) intervalSec = 30;
+            if (timeLapseManager != null) {
+                timeLapseManager.setIntervalSeconds(intervalSec);
+            }
+            int mult = intervalSec * 30;
+            String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+            chipResFps.setText(cleanRes + " " + intervalSec + "s (" + mult + "x)");
+
+            // Sync other tiles for Timelapse
+            if (qMenuController != null) {
+                QMenuController.TileConfig durationTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "duration");
+                if (durationTile != null) applyQMenuSetting("duration", durationTile.currentValue);
+
+                QMenuController.TileConfig aeTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "ae_smooth");
+                if (aeTile != null) applyQMenuSetting("ae_smooth", aeTile.currentValue);
+
+                QMenuController.TileConfig guideTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "guide");
+                if (guideTile != null) applyQMenuSetting("guide", guideTile.currentValue);
+
+                QMenuController.TileConfig gridTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "grid");
+                if (gridTile != null) applyQMenuSetting("grid", gridTile.currentValue);
+
+                QMenuController.TileConfig levelTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "level");
+                if (levelTile != null) applyQMenuSetting("level", levelTile.currentValue);
+
+                QMenuController.TileConfig centerTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "center_mark");
+                if (centerTile != null) applyQMenuSetting("center_mark", centerTile.currentValue);
+
+                QMenuController.TileConfig dimTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "screen_dim");
+                if (dimTile != null) applyQMenuSetting("screen_dim", dimTile.currentValue);
+
+                QMenuController.TileConfig torchTile = qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "torch");
+                if (torchTile != null) applyQMenuSetting("torch", torchTile.currentValue);
+            }
+            if (cameraController != null && cameraController.getImageCapture() != null && timeLapseManager != null) {
+                timeLapseManager.bind(cameraController.getCameraControl(), cameraController.getCameraInfo(), cameraController.getImageCapture());
+            }
         } else if (mode == QMenuController.Mode.PRO) {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
+            if (qMenuController != null) {
+                QMenuController.TileConfig rfTile = qMenuController.getTile(QMenuController.Mode.PRO, "res_fps");
+                if (rfTile != null) {
+                    String val = rfTile.currentValue;
+                    if (val.contains("4K")) currentResolution = "4K UHD";
+                    else if (val.contains("720")) currentResolution = "720p HD";
+                    else currentResolution = "1080p FHD";
+
+                    if (val.contains("120")) currentFps = 120;
+                    else if (val.contains("60")) currentFps = 60;
+                    else if (val.contains("30")) currentFps = 30;
+                    else currentFps = 24;
+                } else {
+                    currentResolution = "4K UHD";
+                    currentFps = 60;
+                }
+                QMenuController.TileConfig lutTile = qMenuController.getTile(QMenuController.Mode.PRO, "lut");
+                if (lutTile != null) {
+                    applyQMenuSetting("lut", lutTile.currentValue);
+                }
+            } else {
+                currentResolution = "4K UHD";
+                currentFps = 60;
+            }
             String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
             chipResFps.setText(cleanRes + " " + currentFps + "fps");
         } else {
+            // Mode.VIDEO
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
-            chipResFps.setText(currentResolution + " " + currentFps);
+            if (qMenuController != null) {
+                QMenuController.TileConfig resTile = qMenuController.getTile(QMenuController.Mode.VIDEO, "res");
+                if (resTile != null) {
+                    currentResolution = resTile.currentValue;
+                } else {
+                    currentResolution = "4K UHD";
+                }
+                QMenuController.TileConfig fpsTile = qMenuController.getTile(QMenuController.Mode.VIDEO, "fps");
+                if (fpsTile != null) {
+                    String val = fpsTile.currentValue;
+                    if (val.contains("60")) currentFps = 60;
+                    else if (val.contains("30")) currentFps = 30;
+                    else if (val.contains("24")) currentFps = 24;
+                    else currentFps = 30;
+                } else {
+                    currentFps = 60;
+                }
+                QMenuController.TileConfig lutTile = qMenuController.getTile(QMenuController.Mode.VIDEO, "lut");
+                if (lutTile != null) {
+                    applyQMenuSetting("lut", lutTile.currentValue);
+                }
+            } else {
+                currentResolution = "4K UHD";
+                currentFps = 60;
+            }
+            chipResFps.setText(currentResolution + " " + currentFps + "fps");
         }
 
         if (mode != QMenuController.Mode.CINEMA) {
@@ -711,9 +1144,45 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             if (bokehOverlay != null) {
                 bokehOverlay.clear();
             }
+            if (lutOverlay != null && mode != QMenuController.Mode.PRO) {
+                lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
+            }
         }
 
-        startCameraSource();
+        if (recordingController != null && !recordingController.isRecording()
+                && (timeLapseManager == null || !timeLapseManager.isRecording())) {
+            updateGalleryThumbnail();
+        }
+
+        if (mode == QMenuController.Mode.SLO_MO) {
+            if (isHighSpeedSupportedOnDevice) {
+                isHighSpeedModeActive = true;
+                try {
+                    androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll();
+                } catch (Exception ignored) {}
+                if (previewView != null) previewView.setVisibility(View.GONE);
+                if (slomoSurfaceView != null) slomoSurfaceView.setVisibility(View.VISIBLE);
+
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (currentAppMode == QMenuController.Mode.SLO_MO && isHighSpeedModeActive && highSpeedSlowMoManager != null && slomoSurfaceView != null) {
+                        highSpeedSlowMoManager.start(slomoSurfaceView, currentResolution, currentFps);
+                    }
+                }, 250);
+            } else {
+                isHighSpeedModeActive = false;
+                if (slomoSurfaceView != null) slomoSurfaceView.setVisibility(View.GONE);
+                if (previewView != null) previewView.setVisibility(View.VISIBLE);
+                startCameraSource();
+            }
+        } else {
+            if (isHighSpeedModeActive && highSpeedSlowMoManager != null) {
+                isHighSpeedModeActive = false;
+                highSpeedSlowMoManager.stop();
+            }
+            if (slomoSurfaceView != null) slomoSurfaceView.setVisibility(View.GONE);
+            if (previewView != null) previewView.setVisibility(View.VISIBLE);
+            startCameraSource();
+        }
     }
 
     private void updatePhotoHudChip() {
@@ -734,12 +1203,32 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 break;
             case "res":
                 currentResolution = newValue;
+                if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
+                    if (timeLapseManager != null) {
+                        timeLapseManager.setResolution(currentResolution);
+                    }
+                    QMenuController.TileConfig speedTile = qMenuController != null ? qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "speed") : null;
+                    String speedVal = speedTile != null ? speedTile.currentValue : "3s (90x)";
+                    int intervalSec = 3;
+                    if (speedVal.contains("1s")) intervalSec = 1;
+                    else if (speedVal.contains("5s")) intervalSec = 5;
+                    else if (speedVal.contains("10s")) intervalSec = 10;
+                    else if (speedVal.contains("30s")) intervalSec = 30;
+                    int mult = intervalSec * 30;
+                    String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+                    chipResFps.setText(cleanRes + " " + intervalSec + "s (" + mult + "x)");
+                    if (qMenuController != null) {
+                        qMenuController.setSelectedResolution(currentResolution);
+                    }
+                    startCameraSource();
+                    break;
+                }
+
                 if (cameraController != null && cameraController.getCapabilityManager() != null) {
                     DeviceCapabilityManager caps = cameraController.getCapabilityManager();
                     if (!caps.isFpsSupportedForResolution(currentResolution, currentFps + " FPS")) {
                         String fallback = caps.getFallbackFpsForResolution(currentResolution, currentFps + " FPS");
-                        if (fallback.contains("240")) currentFps = 240;
-                        else if (fallback.contains("120")) currentFps = 120;
+                        if (fallback.contains("120")) currentFps = 120;
                         else if (fallback.contains("60")) currentFps = 60;
                         else if (fallback.contains("30")) currentFps = 30;
                         else if (fallback.contains("24")) currentFps = 24;
@@ -751,10 +1240,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (currentAppMode == QMenuController.Mode.SLO_MO) {
                     int factor = Math.max(1, currentFps / 30);
                     chipResFps.setText(currentResolution + " " + currentFps + "fps (" + factor + "x)");
+                    if (isHighSpeedModeActive && highSpeedSlowMoManager != null && slomoSurfaceView != null) {
+                        highSpeedSlowMoManager.start(slomoSurfaceView, currentResolution, currentFps);
+                    }
                 } else {
                     chipResFps.setText(currentResolution + " " + currentFps);
+                    startCameraSource();
                 }
-                startCameraSource();
                 break;
             case "fps":
                 if (newValue.contains("120")) currentFps = 120;
@@ -771,7 +1263,24 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else currentFps = 60;
                     int factor = Math.max(1, currentFps / 30);
                     chipResFps.setText(currentResolution + " " + currentFps + "fps (" + factor + "x)");
-                    startCameraSource();
+                    if (isHighSpeedModeActive && highSpeedSlowMoManager != null && slomoSurfaceView != null) {
+                        highSpeedSlowMoManager.start(slomoSurfaceView, currentResolution, currentFps);
+                    } else {
+                        startCameraSource();
+                    }
+                } else if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
+                    int intervalSec = 3;
+                    if (newValue.contains("1s")) intervalSec = 1;
+                    else if (newValue.contains("3s")) intervalSec = 3;
+                    else if (newValue.contains("5s")) intervalSec = 5;
+                    else if (newValue.contains("10s")) intervalSec = 10;
+                    else if (newValue.contains("30s")) intervalSec = 30;
+                    if (timeLapseManager != null) {
+                        timeLapseManager.setIntervalSeconds(intervalSec);
+                    }
+                    int mult = intervalSec * 30;
+                    String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+                    chipResFps.setText(cleanRes + " " + intervalSec + "s (" + mult + "x)");
                 }
                 break;
             case "res_fps":
@@ -841,10 +1350,34 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     else if (newValue.contains("Phi Grid")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.PHI_GRID);
                     else if (newValue.contains("Fibonacci")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.FIBONACCI_SPIRAL);
                     else if (newValue.contains("Golden Triangle")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.GOLDEN_TRIANGLE);
+                    else if (newValue.contains("Diagonal Phi")) guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.DIAGONAL_PHI);
                     else {
                         guidelinesOverlay.setGridType(GuidelinesOverlayView.GridType.NONE);
                     }
                 }
+                break;
+            case "duration":
+                if (timeLapseManager != null) {
+                    int clipSec = 0;
+                    if (newValue.contains("10s")) clipSec = 10;
+                    else if (newValue.contains("30s")) clipSec = 30;
+                    else if (newValue.contains("60s")) clipSec = 60;
+                    timeLapseManager.setTargetClipLengthSeconds(clipSec);
+                }
+                break;
+            case "ae_smooth":
+                if (timeLapseManager != null) {
+                    if (newValue.contains("Lock")) {
+                        timeLapseManager.setAeMode(TimeLapseManager.AeMode.FIXED_LOCK);
+                    } else if (newValue.contains("Auto")) {
+                        timeLapseManager.setAeMode(TimeLapseManager.AeMode.AUTO);
+                    } else {
+                        timeLapseManager.setAeMode(TimeLapseManager.AeMode.ANTI_FLICKER);
+                    }
+                }
+                break;
+            case "screen_dim":
+                currentScreenDimSetting = newValue;
                 break;
             case "level":
                 if (guidelinesOverlay != null) {
@@ -859,8 +1392,15 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "audio":
+                boolean isMute = newValue.contains("Mute");
+                if (audioVuMeterView != null) {
+                    audioVuMeterView.setMuted(isMute);
+                }
+                if (audioLevelMonitor != null) {
+                    audioLevelMonitor.setMuted(isMute);
+                }
                 if (audioDeviceManager != null && recordingController != null) {
-                    if (newValue.contains("Mute")) {
+                    if (isMute) {
                         audioDeviceManager.setAudioMode(AudioDeviceManager.AudioInputMode.MUTE);
                         recordingController.setMuted(true);
                         Toast.makeText(this, "Audio Muted (Silent Video)", Toast.LENGTH_SHORT).show();
@@ -874,6 +1414,23 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                         recordingController.setMuted(false);
                         Toast.makeText(this, "Audio Input: Stereo Internal", Toast.LENGTH_SHORT).show();
                     }
+                }
+                break;
+            case "vu_meter":
+                boolean showVu = newValue.contains("ON");
+                if (audioVuMeterView != null) {
+                    audioVuMeterView.setVisibility(showVu ? View.VISIBLE : View.GONE);
+                }
+                if (showVu) {
+                    if (audioLevelMonitor != null && (recordingController == null || !recordingController.isRecording())) {
+                        audioLevelMonitor.start();
+                    }
+                    Toast.makeText(this, "Audio VU Meter ON", Toast.LENGTH_SHORT).show();
+                } else {
+                    if (audioLevelMonitor != null) {
+                        audioLevelMonitor.stop();
+                    }
+                    Toast.makeText(this, "Audio VU Meter OFF", Toast.LENGTH_SHORT).show();
                 }
                 break;
             case "lut":
@@ -925,8 +1482,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "torch":
-                if (cameraController != null) {
-                    boolean enableTorch = newValue.contains("ON") || newValue.contains("Boost");
+                boolean enableTorch = newValue.contains("ON") || newValue.contains("Boost");
+                if (currentAppMode == QMenuController.Mode.SLO_MO && isHighSpeedModeActive && highSpeedSlowMoManager != null) {
+                    highSpeedSlowMoManager.setTorch(enableTorch);
+                } else if (cameraController != null) {
                     cameraController.setTorchEnabled(enableTorch);
                 }
                 break;
@@ -995,9 +1554,21 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             if (timeLapseManager.isRecording()) {
                 timeLapseManager.stop();
                 btnRecord.setImageResource(R.drawable.ic_rec_idle);
+                restoreTimelapseDisplay();
             } else {
+                if (cameraController != null && cameraController.getImageCapture() != null) {
+                    timeLapseManager.bind(cameraController.getCameraControl(), cameraController.getCameraInfo(), cameraController.getImageCapture());
+                }
                 timeLapseManager.start();
                 btnRecord.setImageResource(R.drawable.ic_rec_stop);
+                startTimelapseTimer();
+                scheduleTimelapseScreenDim();
+            }
+        } else if (currentAppMode == QMenuController.Mode.SLO_MO && isHighSpeedModeActive && highSpeedSlowMoManager != null) {
+            if (highSpeedSlowMoManager.isRecording()) {
+                highSpeedSlowMoManager.stopRecording();
+            } else {
+                highSpeedSlowMoManager.startRecording();
             }
         } else {
             if (isSwitchingCamera) {
@@ -1087,7 +1658,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                         public void onSuccess(Uri uri) {
                             runOnUiThread(() -> {
                                 Toast.makeText(MainActivity.this, "Photo Saved!", Toast.LENGTH_SHORT).show();
-                                updateGalleryThumbnail();
+                                latestSavedUri = uri;
+                                updateGalleryThumbnail(uri);
                             });
                         }
 
@@ -1117,6 +1689,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
 
         if (recordingController != null && recordingController.isRecording()) {
+            if (currentAppMode == QMenuController.Mode.SLO_MO) {
+                recordingController.stopRecording(currentFps);
+                performCameraSwitch();
+                return;
+            }
             isSwitchingCamera = true;
             if (btnFlip != null) btnFlip.setEnabled(false);
             Toast.makeText(this, "Switching camera...", Toast.LENGTH_SHORT).show();
@@ -1134,7 +1711,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         if (isFrontCamera) {
             if (btnZoom05 != null) btnZoom05.setVisibility(View.GONE);
-            if (btnZoom1 != null) setZoom(1.0f, btnZoom1);
+            if (btnZoom1 != null) setZoom(1.0f, btnZoom1, false);
         } else {
             if (btnZoom05 != null) btnZoom05.setVisibility(View.VISIBLE);
         }
@@ -1151,7 +1728,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             @Override
             public void onCameraReady(CameraControl control, CameraInfo info, VideoCapture<Recorder> videoCapture, ImageCapture imageCapture) {
                 recordingController.setVideoCapture(videoCapture);
-                if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
+                if (imageCapture != null && timeLapseManager != null) {
                     timeLapseManager.bind(control, info, imageCapture);
                 }
                 if (isSwitchingCamera) {
@@ -1236,6 +1813,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
     @Override
     public void onRecordingStarted() {
+        if (audioLevelMonitor != null) {
+            audioLevelMonitor.pause();
+        }
         runOnUiThread(() -> {
             btnRecord.setImageResource(R.drawable.ic_rec_stop);
             btnGallery.setImageResource(R.drawable.ic_rec_pause);
@@ -1247,6 +1827,12 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
     @Override
     public void onRecordingStopped() {
+        boolean isAudioMode = (currentAppMode == QMenuController.Mode.VIDEO
+                || currentAppMode == QMenuController.Mode.PRO
+                || currentAppMode == QMenuController.Mode.CINEMA);
+        if (isAudioMode && audioLevelMonitor != null) {
+            audioLevelMonitor.resume();
+        }
         runOnUiThread(() -> {
             btnRecord.setImageResource(R.drawable.ic_rec_idle);
             updateGalleryThumbnail();
@@ -1280,7 +1866,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     public void onSaveComplete(Uri uri, int fps) {
         runOnUiThread(() -> {
             Toast.makeText(this, "Video Saved to Gallery!", Toast.LENGTH_SHORT).show();
-            updateGalleryThumbnail();
+            latestSavedUri = uri;
+            updateGalleryThumbnail(uri);
         });
     }
 
@@ -1288,7 +1875,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     public void onMergeComplete(Uri uri, int fps) {
         runOnUiThread(() -> {
             Toast.makeText(this, "Merged Video Saved!", Toast.LENGTH_SHORT).show();
-            updateGalleryThumbnail();
+            latestSavedUri = uri;
+            updateGalleryThumbnail(uri);
         });
     }
 
@@ -1306,29 +1894,38 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         });
     }
 
-    private void startTimer() {
-        if (timerRunnable != null) {
-            return;
+    private void updateBatteryStatus() {
+        IntentFilter ifilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        Intent batteryStatus = registerReceiver(null, ifilter);
+        if (batteryStatus != null && tvBatteryStorage != null) {
+            int level = batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            float batteryPct = level * 100 / (float) scale;
+            tvBatteryStorage.setText((int) batteryPct + "%");
         }
+    }
+
+    private void startTimer() {
+        secondsElapsed = 0;
         timerRunnable = new Runnable() {
             @Override
             public void run() {
                 secondsElapsed++;
-                int hrs = secondsElapsed / 3600;
-                int mins = (secondsElapsed % 3600) / 60;
-                int secs = secondsElapsed % 60;
-                tvTimer.setText(String.format(Locale.US, "🔴 %02d:%02d:%02d", hrs, mins, secs));
+                int minutes = secondsElapsed / 60;
+                int seconds = secondsElapsed % 60;
+                tvTimer.setText(String.format("%02d:%02d", minutes, seconds));
                 timerHandler.postDelayed(this, 1000);
             }
         };
-        timerHandler.post(timerRunnable);
+        timerHandler.postDelayed(timerRunnable, 1000);
     }
 
     private void pauseTimer() {
-        if (timerRunnable != null) {
-            timerHandler.removeCallbacks(timerRunnable);
-            timerRunnable = null;
-        }
+        timerHandler.removeCallbacks(timerRunnable);
+    }
+
+    private void resumeTimer() {
+        timerHandler.postDelayed(timerRunnable, 1000);
     }
 
     private void stopTimer() {
@@ -1336,28 +1933,149 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         secondsElapsed = 0;
     }
 
-    private void updateGalleryThumbnail() {
-        Uri latestUri = recordingController.getLatestMediaUri();
-        if (latestUri != null && btnGallery != null) {
-            btnGallery.setImageURI(latestUri);
-        } else if (btnGallery != null) {
-            btnGallery.setImageResource(R.drawable.ic_gallery_placeholder);
+    private void startTimelapseTimer() {
+        secondsElapsed = 0;
+        if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
+        if (tvTimer != null) {
+            tvTimer.setVisibility(View.VISIBLE);
+            updateTimelapseHudTimer(0);
+        }
+        timerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                secondsElapsed++;
+                int frames = (timeLapseManager != null) ? timeLapseManager.getFrameCount() : 0;
+                updateTimelapseHudTimer(frames);
+                timerHandler.postDelayed(this, 1000);
+            }
+        };
+        timerHandler.postDelayed(timerRunnable, 1000);
+    }
+
+    private void updateTimelapseHudTimer(int frameCount) {
+        if (tvTimer == null) return;
+        int hrs = secondsElapsed / 3600;
+        int mins = (secondsElapsed % 3600) / 60;
+        int secs = secondsElapsed % 60;
+        String elapsedStr;
+        if (hrs > 0) {
+            elapsedStr = String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs);
+        } else {
+            elapsedStr = String.format(Locale.US, "%02d:%02d", mins, secs);
+        }
+
+        int currentVideoSec = frameCount / 30;
+        int targetSec = (timeLapseManager != null) ? timeLapseManager.getTargetClipSeconds() : 0;
+
+        String progressStr;
+        if (targetSec > 0) {
+            progressStr = String.format(Locale.US, "%02ds / %02ds", currentVideoSec, targetSec);
+        } else {
+            int vidMins = currentVideoSec / 60;
+            int vidSecs = currentVideoSec % 60;
+            progressStr = String.format(Locale.US, "%02d:%02ds", vidMins, vidSecs);
+        }
+
+        tvTimer.setText(String.format(Locale.US, "🔴 %s · %s", elapsedStr, progressStr));
+    }
+
+    private void stopTimelapseTimer() {
+        pauseTimer();
+        secondsElapsed = 0;
+        if (tvTimer != null) tvTimer.setVisibility(View.GONE);
+        if (tvBatteryStorage != null) {
+            updateStorageDisplay();
+            tvBatteryStorage.setVisibility(View.VISIBLE);
         }
     }
 
+    private void updateGalleryThumbnail() {
+        updateGalleryThumbnail(null);
+    }
+
+    private void updateGalleryThumbnail(Uri preferredUri) {
+        Uri targetUri = (preferredUri != null) ? preferredUri : (latestSavedUri != null ? latestSavedUri : recordingController.getLatestMediaUri());
+        if (targetUri == null || btnGallery == null) {
+            if (btnGallery != null) btnGallery.setImageResource(R.drawable.ic_gallery_placeholder);
+            return;
+        }
+
+        new Thread(() -> {
+            Bitmap thumb = null;
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    thumb = getContentResolver().loadThumbnail(targetUri, new android.util.Size(128, 128), null);
+                } else {
+                    String mime = getContentResolver().getType(targetUri);
+                    if (mime != null && mime.startsWith("video/")) {
+                        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                        mmr.setDataSource(MainActivity.this, targetUri);
+                        thumb = mmr.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        mmr.release();
+                    } else {
+                        try (java.io.InputStream is = getContentResolver().openInputStream(targetUri)) {
+                            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                            opts.inSampleSize = 4;
+                            thumb = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                try {
+                    try (java.io.InputStream is = getContentResolver().openInputStream(targetUri)) {
+                        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                        opts.inSampleSize = 4;
+                        thumb = android.graphics.BitmapFactory.decodeStream(is, null, opts);
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            final Bitmap finalThumb = thumb;
+            runOnUiThread(() -> {
+                if (btnGallery == null) return;
+                if (recordingController != null && recordingController.isRecording()) {
+                    return;
+                }
+                if (finalThumb != null) {
+                    btnGallery.setImageBitmap(finalThumb);
+                } else {
+                    btnGallery.setImageURI(targetUri);
+                }
+            });
+        }).start();
+    }
+
     private void openLatestMedia() {
-        Uri latestUri = recordingController.getLatestMediaUri();
+        Uri latestUri = latestSavedUri != null ? latestSavedUri : recordingController.getLatestMediaUri();
         if (latestUri != null) {
+            String mimeType = null;
+            try {
+                mimeType = getContentResolver().getType(latestUri);
+            } catch (Exception ignored) {}
+
+            if (mimeType == null) {
+                String uriStr = latestUri.toString().toLowerCase(Locale.US);
+                if (uriStr.contains("video") || uriStr.endsWith(".mp4")) {
+                    mimeType = "video/*";
+                } else {
+                    mimeType = "image/*";
+                }
+            }
+
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(latestUri, "video/*");
+            intent.setDataAndType(latestUri, mimeType);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try {
                 startActivity(intent);
             } catch (Exception e) {
-                Intent imgIntent = new Intent(Intent.ACTION_VIEW);
-                imgIntent.setDataAndType(latestUri, "image/*");
-                imgIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(imgIntent);
+                Intent fallback = new Intent(Intent.ACTION_VIEW);
+                fallback.setData(latestUri);
+                fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(fallback);
+                } catch (Exception ex) {
+                    Toast.makeText(this, "No app found to open media", Toast.LENGTH_SHORT).show();
+                }
             }
         } else {
             Toast.makeText(this, "No media found in gallery", Toast.LENGTH_SHORT).show();
@@ -1406,12 +2124,32 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     protected void onResume() {
         super.onResume();
         if (sensorController != null) sensorController.startSensorListening();
+        if (recordingController != null && !recordingController.isRecording()
+                && (timeLapseManager == null || !timeLapseManager.isRecording())) {
+            updateGalleryThumbnail();
+        }
+        boolean isAudioMode = (currentAppMode == QMenuController.Mode.VIDEO
+                || currentAppMode == QMenuController.Mode.PRO
+                || currentAppMode == QMenuController.Mode.CINEMA);
+        if (isAudioMode && audioLevelMonitor != null && (recordingController == null || !recordingController.isRecording())) {
+            audioLevelMonitor.start();
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        if (audioLevelMonitor != null) {
+            audioLevelMonitor.stop();
+        }
         cancelSelfTimer();
+        restoreTimelapseDisplay();
+        if (zoomAnimator != null && zoomAnimator.isRunning()) {
+            zoomAnimator.cancel();
+        }
+        if (timeLapseManager != null && timeLapseManager.isRecording()) {
+            timeLapseManager.stop();
+        }
         if (sensorController != null) sensorController.stopSensorListening();
     }
 
@@ -1425,11 +2163,16 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 return true;
             } else if ("Zoom 1x-5x".equals(currentVolumeKeyAction)) {
+                if (zoomAnimator != null && zoomAnimator.isRunning()) {
+                    zoomAnimator.cancel();
+                }
                 float currentZoom = (cameraController != null) ? cameraController.getCurrentZoom() : 1.0f;
                 float step = (keyCode == KeyEvent.KEYCODE_VOLUME_UP) ? 0.25f : -0.25f;
                 float newZoom = Math.max(0.6f, Math.min(5.0f, currentZoom + step));
                 if (cameraController != null) {
                     cameraController.setZoom(newZoom);
+                    updateZoomButtonHighlightForRatio(newZoom);
+                    updateLensHud(newZoom);
                 }
                 HapticFeedbackManager.getInstance(this).performDialTick(null);
                 return true;
@@ -1820,9 +2563,98 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
     }
 
+    private void setScreenBrightness(float brightness) {
+        if (getWindow() != null) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = brightness;
+            getWindow().setAttributes(lp);
+        }
+    }
+
+    private void scheduleTimelapseScreenDim() {
+        cancelTimelapseScreenDim();
+        if ("OFF".equalsIgnoreCase(currentScreenDimSetting) || currentScreenDimSetting.contains("OFF")) {
+            return;
+        }
+
+        long delayMs = 10_000L;
+        if (currentScreenDimSetting.contains("30s")) {
+            delayMs = 30_000L;
+        } else if (currentScreenDimSetting.contains("1 min") || currentScreenDimSetting.contains("60s")) {
+            delayMs = 60_000L;
+        }
+
+        screenDimRunnable = this::dimTimelapseDisplay;
+        screenDimHandler.postDelayed(screenDimRunnable, delayMs);
+    }
+
+    private void cancelTimelapseScreenDim() {
+        if (screenDimRunnable != null) {
+            screenDimHandler.removeCallbacks(screenDimRunnable);
+            screenDimRunnable = null;
+        }
+    }
+
+    private void dimTimelapseDisplay() {
+        if (currentAppMode != QMenuController.Mode.TIMELAPSE || timeLapseManager == null || !timeLapseManager.isRecording()) {
+            restoreTimelapseDisplay();
+            return;
+        }
+        isDisplayDimmed = true;
+        setScreenBrightness(0.01f);
+        if (timelapseBlackoutOverlay != null) {
+            updateBlackoutStatus(timeLapseManager.getFrameCount());
+            timelapseBlackoutOverlay.setAlpha(0f);
+            timelapseBlackoutOverlay.setVisibility(View.VISIBLE);
+            timelapseBlackoutOverlay.animate().alpha(1f).setDuration(400).start();
+        }
+    }
+
+    private void wakeDisplayTemporarily() {
+        if (!isDisplayDimmed) return;
+        isDisplayDimmed = false;
+        setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        if (timelapseBlackoutOverlay != null) {
+            timelapseBlackoutOverlay.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+                timelapseBlackoutOverlay.setVisibility(View.GONE);
+            }).start();
+        }
+        if (currentAppMode == QMenuController.Mode.TIMELAPSE && timeLapseManager != null && timeLapseManager.isRecording()) {
+            scheduleTimelapseScreenDim();
+        }
+    }
+
+    private void restoreTimelapseDisplay() {
+        cancelTimelapseScreenDim();
+        isDisplayDimmed = false;
+        setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        if (timelapseBlackoutOverlay != null) {
+            timelapseBlackoutOverlay.setVisibility(View.GONE);
+        }
+        stopTimelapseTimer();
+    }
+
+    private void updateBlackoutStatus(int frameCount) {
+        if (tvBlackoutStatus != null) {
+            int currentVideoSec = frameCount / 30;
+            int targetSec = (timeLapseManager != null) ? timeLapseManager.getTargetClipSeconds() : 0;
+            String vidStr;
+            if (targetSec > 0) {
+                vidStr = currentVideoSec + "s / " + targetSec + "s";
+            } else {
+                vidStr = currentVideoSec + "s video";
+            }
+            tvBlackoutStatus.setText("🔴 TL REC · " + frameCount + " frames (" + vidStr + ")\nTap anywhere to wake");
+        }
+    }
+
+
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        restoreTimelapseDisplay();
+        if (audioLevelMonitor != null) audioLevelMonitor.stop();
         if (audioDeviceManager != null) audioDeviceManager.release();
         if (cameraExecutor != null) cameraExecutor.shutdown();
     }

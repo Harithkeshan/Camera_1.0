@@ -95,7 +95,7 @@ public class QMenuController {
         photoTiles.add(new TileConfig("lut", "Film Look", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Fuji Eterna", "Mono Noir")));
         photoTiles.add(new TileConfig("hdr", "HDR", R.drawable.ic_hdr, "Auto HDR", List.of("Auto HDR", "HDR ON", "HDR OFF")));
         // Page 2
-        photoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "OFF")));
+        photoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         photoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         photoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
@@ -112,10 +112,11 @@ public class QMenuController {
         videoTiles.add(new TileConfig("torch", "Torch", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         // Page 2
         videoTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
-        videoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        videoTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         videoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         videoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
+        videoTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
         modeConfigurations.put(Mode.VIDEO, videoTiles);
 
         // 3. PRO MODE
@@ -132,11 +133,12 @@ public class QMenuController {
         proTiles.add(new TileConfig("lut", "Color Profile", R.drawable.ic_film_lut, "Natural", List.of("Natural", "Kodak 2383", "Teal & Orange", "Cine-Log", "Mono Noir")));
         proTiles.add(new TileConfig("audio", "Audio Input", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
         // Page 2
-        proTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        proTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         proTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         proTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         proTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "OFF (Tripod)")));
+        proTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
         modeConfigurations.put(Mode.PRO, proTiles);
 
         // 4. CINEMA MODE
@@ -154,36 +156,55 @@ public class QMenuController {
         cinemaTiles.add(new TileConfig("torch", "Soft Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Soft Light ON")));
         // Page 2
         cinemaTiles.add(new TileConfig("audio", "Audio Mic", R.drawable.ic_audio_mic, "Stereo Int", List.of("Stereo Internal", "External / BT", "Mute")));
-        cinemaTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Phi Grid", List.of("Phi Grid", "Rule of 3rds", "Fibonacci", "OFF")));
+        cinemaTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Phi Grid", List.of("Phi Grid", "Rule of 3rds", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         cinemaTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         cinemaTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "OFF")));
+        cinemaTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
         modeConfigurations.put(Mode.CINEMA, cinemaTiles);
 
         // 5. SLO-MO MODE
         List<TileConfig> slomoTiles = new ArrayList<>();
-        slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS 4x", List.of("60 FPS (2x)", "120 FPS (4x)", "240 FPS (8x)")));
-        slomoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "1080p FHD", List.of("1080p FHD", "720p HD")));
-        slomoTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "Torch ON", List.of("Torch ON (Boost)", "OFF")));
+        slomoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "720p HD", List.of("720p HD", "1080p FHD")));
+        slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS (4x)", List.of("120 FPS (4x)", "240 FPS (8x)", "60 FPS (2x)")));
+        slomoTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch Boost ON")));
         slomoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Action OIS", List.of("Action OIS", "OFF")));
-        slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
-        slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "OFF")));
+        slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
+        slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         slomoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         slomoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         modeConfigurations.put(Mode.SLO_MO, slomoTiles);
 
         // 6. TIMELAPSE MODE
         List<TileConfig> lapseTiles = new ArrayList<>();
-        lapseTiles.add(new TileConfig("speed", "Speed Mode", R.drawable.ic_timelapse_clock, "Normal", List.of("Normal (Walking)", "Fast (Clouds)", "Slow (Sunset)", "Custom...")));
-        lapseTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "4K Open-Gate")));
-        lapseTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
-        lapseTiles.add(new TileConfig("ae_smooth", "AE Smooth", R.drawable.ic_fps_gauge, "Anti-Flicker", List.of("Anti-Flicker ON", "AE Fixed Lock", "Auto")));
-        lapseTiles.add(new TileConfig("duration", "Clip Length", R.drawable.ic_timer_stopwatch, "Unlimited", List.of("Unlimited", "10s Clip", "30s Clip", "60s Clip")));
+        // Page 1
+        lapseTiles.add(new TileConfig("speed", "Interval Speed", R.drawable.ic_timelapse_clock, "3s (90x)", List.of(
+                "1s (30x) · Fast Traffic",
+                "3s (90x) · Street & Walk",
+                "5s (150x) · Sunset & Sky",
+                "10s (300x) · Stars & Shadows",
+                "30s (900x) · Night Drift"
+        )));
+        lapseTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "4K UHD", List.of("4K UHD", "1080p FHD", "720p HD")));
+        lapseTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full", "1:1 Square")));
+        lapseTiles.add(new TileConfig("ae_smooth", "AE Smooth", R.drawable.ic_fps_gauge, "Anti-Flicker ON", List.of("Anti-Flicker ON", "AE Lock Fixed", "Auto AE")));
+        lapseTiles.add(new TileConfig("duration", "Clip Length", R.drawable.ic_timer_stopwatch, "Unlimited", List.of(
+                "Unlimited",
+                "10s Clip (300 frames)",
+                "30s Clip (900 frames)",
+                "60s Clip (1800 frames)"
+        )));
         lapseTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         // Page 2
-        lapseTiles.add(new TileConfig("grid", "Grid Guides", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "OFF")));
+        lapseTiles.add(new TileConfig("grid", "Grid Guides", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         lapseTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         lapseTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
+        lapseTiles.add(new TileConfig("screen_dim", "Display Dim", R.drawable.ic_display_dim, "After 10s", List.of(
+                "After 10s (Eco)",
+                "After 30s",
+                "After 1 min",
+                "OFF"
+        )));
         modeConfigurations.put(Mode.TIMELAPSE, lapseTiles);
     }
 
@@ -524,7 +545,13 @@ public class QMenuController {
             boolean isSelected = !isUnsupported && (option.equals(config.currentValue) || option.startsWith(config.currentValue));
 
             if (isUnsupported) {
-                tv.setText(option.contains("[Unsupported]") ? option : option + " [Unsupported]");
+                String label = option;
+                if (currentMode == Mode.SLO_MO && "speed".equals(config.id)) {
+                    label = option + " (720p only)";
+                } else if (!label.contains("[Unsupported]")) {
+                    label = label + " [Unsupported]";
+                }
+                tv.setText(label);
                 tv.setTextColor(Color.parseColor("#4DFFFFFF"));
                 tv.setTypeface(null, android.graphics.Typeface.NORMAL);
                 indicator.setVisibility(View.INVISIBLE);

@@ -569,23 +569,23 @@ public class CameraController {
                     faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
                 }
 
-                imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
-                    if (timeLapseManager != null) {
-                        timeLapseManager.processImageForLuma(imageProxy);
-                    }
-                    if (bokehProcessor != null && bokehProcessor.isBokehActive()) {
-                        bokehProcessor.processImage(imageProxy);
-                    }
-                    if (focusPeakingProcessor != null && focusPeakingProcessor.isPeakingActive()) {
-                        focusPeakingProcessor.processImage(imageProxy);
-                    }
-                    if (zebraStripesProcessor != null && zebraStripesProcessor.isZebraActive()) {
-                        zebraStripesProcessor.processImage(imageProxy);
-                    }
-                    faceDetectionAnalyzer.analyze(imageProxy);
-                });
-
-
+                if (fps <= 60) {
+                    imageAnalysis.setAnalyzer(cameraExecutor, imageProxy -> {
+                        if (timeLapseManager != null) {
+                            timeLapseManager.processImageForLuma(imageProxy);
+                        }
+                        if (bokehProcessor != null && bokehProcessor.isBokehActive()) {
+                            bokehProcessor.processImage(imageProxy);
+                        }
+                        if (focusPeakingProcessor != null && focusPeakingProcessor.isPeakingActive()) {
+                            focusPeakingProcessor.processImage(imageProxy);
+                        }
+                        if (zebraStripesProcessor != null && zebraStripesProcessor.isZebraActive()) {
+                            zebraStripesProcessor.processImage(imageProxy);
+                        }
+                        faceDetectionAnalyzer.analyze(imageProxy);
+                    });
+                }
 
                 cameraProvider.unbindAll();
                 Camera camera;
@@ -593,6 +593,11 @@ public class CameraController {
                     if (isPhotoMode) {
                         camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner, cameraSelector, preview, this.imageCapture, imageAnalysis);
+                    } else if (fps > 60) {
+                        // High-speed / Slo-Mo mode: Camera2 HALs restrict high-framerate sessions to 2 streams (preview + video).
+                        // Running CPU imageAnalysis at 120/240 FPS causes severe lag and session creation rejection.
+                        camera = cameraProvider.bindToLifecycle(
+                                lifecycleOwner, cameraSelector, preview, videoCapture);
                     } else {
                         if (isCinemaMode) {
                             initCinematicEffect();
@@ -629,6 +634,9 @@ public class CameraController {
                     }
                 }
                 
+                if (camera == null) {
+                    throw new IllegalStateException("Camera could not be bound");
+                }
                 this.cameraControl = camera.getCameraControl();
                 this.cameraInfo = camera.getCameraInfo();
                 
@@ -820,6 +828,7 @@ public class CameraController {
             List<CameraInfo> infos = cameraSelector.filter(cameraProvider.getAvailableCameraInfos());
             if (!infos.isEmpty()) {
                 Camera2CameraInfo c2Info = Camera2CameraInfo.from(infos.get(0));
+
                 Range<Integer>[] ranges = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
                 if (ranges != null && ranges.length > 0) {
                     Range<Integer> exactFixedMatch = null;
@@ -846,7 +855,7 @@ public class CameraController {
                 }
             }
         } catch (Exception ignored) {}
-        return targetFps > 60 ? new Range<>(30, targetFps) : new Range<>(targetFps, targetFps);
+        return null;
     }
 
     private void applyCamera2Options(Camera2Interop.Extender<?> extender) {
@@ -1176,6 +1185,14 @@ public class CameraController {
 
     public ImageCapture getImageCapture() {
         return this.imageCapture;
+    }
+
+    public CameraControl getCameraControl() {
+        return this.cameraControl;
+    }
+
+    public CameraInfo getCameraInfo() {
+        return this.cameraInfo;
     }
 
     public void setZoom(float zoom) {

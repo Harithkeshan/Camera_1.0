@@ -4,18 +4,23 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaMuxer;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.util.Log;
 
 import androidx.camera.video.FileOutputOptions;
 import androidx.camera.video.Recorder;
@@ -48,6 +53,10 @@ public class RecordingController {
         default void onSegmentFinalized(int totalClips, boolean isFinalStop) {}
     }
 
+    public interface AudioLevelListener {
+        void onAudioLevel(float levelL, float levelR, float db);
+    }
+
     private static final int BUFFER_SIZE_BYTES = 1024 * 1024;
     private static final long VIDEO_FRAME_OFFSET_US = 33333;
 
@@ -62,6 +71,11 @@ public class RecordingController {
     private boolean isPaused = false;
     private boolean isSlowMotion = false;
     private boolean isMuted = false;
+    private AudioLevelListener audioLevelListener;
+
+    public void setAudioLevelListener(AudioLevelListener listener) {
+        this.audioLevelListener = listener;
+    }
 
     public RecordingController(Context context, Callbacks callbacks) {
         this.context = context;
@@ -145,6 +159,23 @@ public class RecordingController {
             isPaused = true;
         } else if (videoRecordEvent instanceof VideoRecordEvent.Resume) {
             isPaused = false;
+        } else if (videoRecordEvent instanceof VideoRecordEvent.Status) {
+            VideoRecordEvent.Status statusEvent = (VideoRecordEvent.Status) videoRecordEvent;
+            androidx.camera.video.AudioStats audioStats = statusEvent.getRecordingStats().getAudioStats();
+            if (audioLevelListener != null && audioStats != null) {
+                if (isMuted || audioStats.getAudioState() == androidx.camera.video.AudioStats.AUDIO_STATE_DISABLED) {
+                    audioLevelListener.onAudioLevel(0f, 0f, -60f);
+                } else {
+                    double amplitude = audioStats.getAudioAmplitude();
+                    float db = -60f;
+                    if (amplitude > 0.0005) {
+                        db = (float) (20.0 * Math.log10(amplitude));
+                        db = Math.max(-60f, Math.min(0f, db));
+                    }
+                    float normLevel = (float) Math.max(0.0, Math.min(1.0, (db + 50.0) / 50.0));
+                    audioLevelListener.onAudioLevel(normLevel, normLevel, db);
+                }
+            }
         } else if (videoRecordEvent instanceof VideoRecordEvent.Finalize) {
             VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) videoRecordEvent;
             if (!finalizeEvent.hasError()) {
@@ -237,96 +268,149 @@ public class RecordingController {
             try {
                 String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
                 String prefix = isSlowMotion ? "SLOMO_" : "VID_";
+                String fileName = prefix + timestamp + ".mp4";
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, prefix + timestamp + ".mp4");
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                long nowSeconds = System.currentTimeMillis() / 1000;
+                long nowMillis = System.currentTimeMillis();
+                values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
+                values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
+
+                File targetFile = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                    values.put(MediaStore.Video.VideoColumns.DATE_TAKEN, nowMillis);
+                    values.put(MediaStore.Video.Media.IS_PENDING, 1);
+                } else {
+                    File moviesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES);
+                    File appDir = new File(moviesDir, "ProCameraApp");
+                    if (!appDir.exists()) appDir.mkdirs();
+                    targetFile = new File(appDir, fileName);
+                    values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
+                }
                 
+                File clipFile = new File(clipUri.getPath());
+                if (!clipFile.exists() || clipFile.length() == 0) {
+                    Log.w("RecordingController", "Clip file is missing or empty: " + clipUri);
+                    return;
+                }
+
                 ContentResolver contentResolver = context.getContentResolver();
                 Uri newUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
                 if (newUri != null) {
+                    boolean remuxSuccess = false;
+                    File tempRemuxed = null;
                     if (isSlowMotion && currentFps > 30) {
-                        File tempRemuxed = new File(context.getExternalFilesDir(null), "slomo_" + timestamp + ".mp4");
-                        MediaMuxer muxer = new MediaMuxer(tempRemuxed.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-                        MediaExtractor extractor = new MediaExtractor();
-                        try (FileInputStream fis = new FileInputStream(clipUri.getPath())) {
-                            extractor.setDataSource(fis.getFD());
-                        }
-                        
-                        try (FileInputStream fis = new FileInputStream(clipUri.getPath())) {
-                            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
-                            mmr.setDataSource(fis.getFD());
-                            String rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-                            if (rot != null) {
-                                muxer.setOrientationHint(Integer.parseInt(rot));
+                        try {
+                            tempRemuxed = new File(context.getExternalFilesDir(null), "slomo_" + timestamp + ".mp4");
+                            MediaMuxer muxer = new MediaMuxer(tempRemuxed.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                            MediaExtractor extractor = new MediaExtractor();
+                            try (FileInputStream fis = new FileInputStream(clipFile)) {
+                                extractor.setDataSource(fis.getFD());
                             }
-                            mmr.release();
-                        } catch (Exception ignored) {}
-                        
-                        int videoTrackIndex = -1;
-                        for (int i = 0; i < extractor.getTrackCount(); i++) {
-                            MediaFormat format = extractor.getTrackFormat(i);
-                            String mime = format.getString(MediaFormat.KEY_MIME);
-                            if (mime != null && mime.startsWith("video/")) {
-                                extractor.selectTrack(i);
-                                format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
-                                videoTrackIndex = muxer.addTrack(format);
-                                break;
-                            }
-                        }
-                        
-                        if (videoTrackIndex >= 0) {
-                            muxer.start();
-                            ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE_BYTES);
-                            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-                            double stretchFactor = (double) currentFps / 30.0;
-                            long firstSampleTimeUs = -1;
-                            long lastPtsUs = 0;
                             
-                            while (true) {
-                                int sampleSize = extractor.readSampleData(buffer, 0);
-                                if (sampleSize < 0) break;
-                                
-                                long sampleTimeUs = extractor.getSampleTime();
-                                if (firstSampleTimeUs < 0) {
-                                    firstSampleTimeUs = sampleTimeUs;
+                            try (FileInputStream fis = new FileInputStream(clipFile)) {
+                                MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                                mmr.setDataSource(fis.getFD());
+                                String rot = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                                if (rot != null) {
+                                    muxer.setOrientationHint(Integer.parseInt(rot));
                                 }
-                                long relativeTimeUs = sampleTimeUs - firstSampleTimeUs;
-                                long stretchedPts = (long) (relativeTimeUs * stretchFactor);
-                                if (stretchedPts <= lastPtsUs && stretchedPts > 0) {
-                                    stretchedPts = lastPtsUs + 1000;
+                                mmr.release();
+                            } catch (Exception ignored) {}
+                            
+                            int videoTrackIndex = -1;
+                            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                                MediaFormat format = extractor.getTrackFormat(i);
+                                String mime = format.getString(MediaFormat.KEY_MIME);
+                                if (mime != null && mime.startsWith("video/")) {
+                                    extractor.selectTrack(i);
+                                    double stretch = (double) currentFps / 30.0;
+                                    if (stretch < 1.0) stretch = 1.0;
+                                    int playbackFps = Math.max(1, (int) Math.round(30.0 / stretch));
+                                    format.setInteger(MediaFormat.KEY_FRAME_RATE, playbackFps);
+                                    videoTrackIndex = muxer.addTrack(format);
+                                    break;
                                 }
-                                lastPtsUs = stretchedPts;
-                                
-                                bufferInfo.offset = 0;
-                                bufferInfo.size = sampleSize;
-                                bufferInfo.presentationTimeUs = stretchedPts;
-                                bufferInfo.flags = extractor.getSampleFlags();
-                                muxer.writeSampleData(videoTrackIndex, buffer, bufferInfo);
-                                extractor.advance();
                             }
-                            muxer.stop();
-                            muxer.release();
+                            
+                            if (videoTrackIndex >= 0) {
+                                muxer.start();
+                                ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE_BYTES);
+                                MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+                                double stretch = (double) currentFps / 30.0;
+                                if (stretch < 1.0) stretch = 1.0;
+                                long frameDeltaUs = Math.round(33333.3333 * stretch);
+                                long frameIndex = 0;
+                                
+                                while (true) {
+                                    int sampleSize = extractor.readSampleData(buffer, 0);
+                                    if (sampleSize < 0) break;
+                                    
+                                    long syntheticPts = frameIndex * frameDeltaUs;
+                                    frameIndex++;
+                                    
+                                    bufferInfo.offset = 0;
+                                    bufferInfo.size = sampleSize;
+                                    bufferInfo.presentationTimeUs = syntheticPts;
+                                    bufferInfo.flags = extractor.getSampleFlags();
+                                    muxer.writeSampleData(videoTrackIndex, buffer, bufferInfo);
+                                    extractor.advance();
+                                }
+                                muxer.stop();
+                                muxer.release();
+                                remuxSuccess = (tempRemuxed.exists() && tempRemuxed.length() > 0);
+                            }
+                            extractor.release();
+                        } catch (Exception remuxEx) {
+                            Log.e("RecordingController", "Slo-Mo remuxing failed; falling back to original clip", remuxEx);
+                            remuxSuccess = false;
                         }
-                        extractor.release();
-                        
-                        try (FileInputStream in = new FileInputStream(tempRemuxed);
-                             FileChannel inChannel = in.getChannel();
-                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
-                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
-                            inChannel.transferTo(0, inChannel.size(), outChannel);
-                        }
-                        tempRemuxed.delete();
-                        new File(clipUri.getPath()).delete();
-                    } else {
-                        try (FileInputStream in = new FileInputStream(clipUri.getPath());
-                             FileChannel inChannel = in.getChannel();
-                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
-                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
-                            inChannel.transferTo(0, inChannel.size(), outChannel);
-                        }
-                        new File(clipUri.getPath()).delete();
                     }
+
+                    File sourceToTransfer = (remuxSuccess && tempRemuxed != null && tempRemuxed.exists() && tempRemuxed.length() > 0)
+                            ? tempRemuxed
+                            : clipFile;
+
+                    if (sourceToTransfer.exists() && sourceToTransfer.length() > 0) {
+                        try (FileInputStream in = new FileInputStream(sourceToTransfer);
+                             FileChannel inChannel = in.getChannel();
+                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
+                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                            inChannel.transferTo(0, inChannel.size(), outChannel);
+                        }
+                    }
+
+                    if (tempRemuxed != null && tempRemuxed.exists()) {
+                        tempRemuxed.delete();
+                    }
+                    if (clipFile.exists()) {
+                        clipFile.delete();
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues updateValues = new ContentValues();
+                        updateValues.put(MediaStore.Video.Media.IS_PENDING, 0);
+                        contentResolver.update(newUri, updateValues, null, null);
+                    }
+
+                    try {
+                        String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
+                        if (realPath == null) {
+                            try (Cursor cursor = contentResolver.query(newUri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    realPath = cursor.getString(0);
+                                }
+                            }
+                        }
+                        if (realPath != null) {
+                            MediaScannerConnection.scanFile(context, new String[]{realPath}, new String[]{"video/mp4"}, null);
+                        }
+                        Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                        mediaScanIntent.setData(newUri);
+                        context.sendBroadcast(mediaScanIntent);
+                    } catch (Exception ignored) {}
                 }
                 recordedClips.clear();
                 
@@ -471,7 +555,23 @@ public class RecordingController {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, mergedFileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                long nowSeconds = System.currentTimeMillis() / 1000;
+                long nowMillis = System.currentTimeMillis();
+                values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
+                values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
+
+                File targetFile = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ProCameraApp");
+                    values.put(MediaStore.Video.VideoColumns.DATE_TAKEN, nowMillis);
+                    values.put(MediaStore.Video.Media.IS_PENDING, 1);
+                } else {
+                    File moviesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES);
+                    File appDir = new File(moviesDir, "ProCameraApp");
+                    if (!appDir.exists()) appDir.mkdirs();
+                    targetFile = new File(appDir, mergedFileName);
+                    values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
+                }
 
                 ContentResolver contentResolver = context.getContentResolver();
                 Uri finalUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
@@ -484,6 +584,29 @@ public class RecordingController {
                         inChannel.transferTo(0, inChannel.size(), outChannel);
                     }
                     mergedFile.delete();
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues updateValues = new ContentValues();
+                        updateValues.put(MediaStore.Video.Media.IS_PENDING, 0);
+                        contentResolver.update(finalUri, updateValues, null, null);
+                    }
+
+                    try {
+                        String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
+                        if (realPath == null) {
+                            try (Cursor cursor = contentResolver.query(finalUri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    realPath = cursor.getString(0);
+                                }
+                            }
+                        }
+                        if (realPath != null) {
+                            MediaScannerConnection.scanFile(context, new String[]{realPath}, new String[]{"video/mp4"}, null);
+                        }
+                        Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                        mediaScanIntent.setData(finalUri);
+                        context.sendBroadcast(mediaScanIntent);
+                    } catch (Exception ignored) {}
                 }
 
                 isMerging = false;
@@ -514,7 +637,12 @@ public class RecordingController {
         long latestDate = -1;
 
         String[] projection = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED};
-        String selection = MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?";
+        String selection;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            selection = MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?";
+        } else {
+            selection = MediaStore.Video.Media.DATA + " LIKE ?";
+        }
         String[] selectionArgs = {"%ProCameraApp%"};
         String sortOrder = MediaStore.Video.Media.DATE_ADDED + " DESC";
 
@@ -535,7 +663,12 @@ public class RecordingController {
         }
 
         String[] imgProjection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED};
-        String imgSelection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+        String imgSelection;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            imgSelection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+        } else {
+            imgSelection = MediaStore.Images.Media.DATA + " LIKE ?";
+        }
         try (android.database.Cursor cursor = context.getContentResolver().query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 imgProjection,
@@ -553,6 +686,43 @@ public class RecordingController {
             e.printStackTrace();
         }
 
+        return latestUri != null ? latestUri : getGeneralLatestMediaUri();
+    }
+
+    private Uri getGeneralLatestMediaUri() {
+        Uri latestUri = null;
+        long latestDate = -1;
+        String sortOrder = MediaStore.MediaColumns.DATE_ADDED + " DESC";
+
+        try (Cursor cursor = context.getContentResolver().query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED},
+                null,
+                null,
+                sortOrder)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID));
+                long date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED));
+                latestUri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                latestDate = date;
+            }
+        } catch (Exception ignored) {}
+
+        try (Cursor cursor = context.getContentResolver().query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED},
+                null,
+                null,
+                sortOrder)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
+                long date = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED));
+                if (date > latestDate) {
+                    latestUri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                }
+            }
+        } catch (Exception ignored) {}
+
         return latestUri;
     }
 
@@ -560,10 +730,27 @@ public class RecordingController {
         new Thread(() -> {
             try {
                 String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String fileName = "IMG_" + timestamp + ".jpg";
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "IMG_" + timestamp + ".jpg");
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ProCameraApp");
+                long nowSeconds = System.currentTimeMillis() / 1000;
+                long nowMillis = System.currentTimeMillis();
+                values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
+                values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
+
+                File targetFile = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ProCameraApp");
+                    values.put(MediaStore.Images.Media.DATE_TAKEN, nowMillis);
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                } else {
+                    File picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                    File appDir = new File(picturesDir, "ProCameraApp");
+                    if (!appDir.exists()) appDir.mkdirs();
+                    targetFile = new File(appDir, fileName);
+                    values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
+                }
 
                 ContentResolver contentResolver = context.getContentResolver();
                 Uri newUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
@@ -575,6 +762,29 @@ public class RecordingController {
                         inChannel.transferTo(0, inChannel.size(), outChannel);
                     }
                     photoFile.delete();
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues updateValues = new ContentValues();
+                        updateValues.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        contentResolver.update(newUri, updateValues, null, null);
+                    }
+
+                    try {
+                        String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
+                        if (realPath == null) {
+                            try (Cursor cursor = contentResolver.query(newUri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    realPath = cursor.getString(0);
+                                }
+                            }
+                        }
+                        if (realPath != null) {
+                            MediaScannerConnection.scanFile(context, new String[]{realPath}, new String[]{"image/jpeg"}, null);
+                        }
+                        Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                        mediaScanIntent.setData(newUri);
+                        context.sendBroadcast(mediaScanIntent);
+                    } catch (Exception ignored) {}
                 }
 
                 new Handler(Looper.getMainLooper()).post(() -> {
