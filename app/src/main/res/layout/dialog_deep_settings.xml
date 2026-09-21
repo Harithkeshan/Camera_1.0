@@ -227,6 +227,57 @@
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
 
+                <!-- Row: Custom 3D LUT (.cube) -->
+                <LinearLayout
+                    android:id="@+id/containerCustomLut"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RelativeLayout
+                        android:id="@+id/rowCustomLut"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Custom 3D LUT (.cube)"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:layout_centerVertical="true"/>
+                        <TextView
+                            android:id="@+id/tvCustomLutVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Factory Bundled"
+                            android:textColor="@color/brand_amber"
+                            android:textSize="12sp"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"/>
+                    </RelativeLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/scrollCustomLut"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:visibility="gone"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/chipGroupCustomLut"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"/>
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
+
                 <!-- Row 4: Sensor Noise Reduction -->
                 <LinearLayout
                     android:id="@+id/containerNoiseReduction"

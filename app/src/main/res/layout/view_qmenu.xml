@@ -71,7 +71,16 @@
                 android:layout_width="6dp"
                 android:layout_height="6dp"
                 android:background="@drawable/bg_hud_chip"
+                android:layout_marginEnd="4dp"
                 android:alpha="0.4"/>
+
+            <View
+                android:id="@+id/dotPage3"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_hud_chip"
+                android:alpha="0.4"
+                android:visibility="gone"/>
         </LinearLayout>
     </RelativeLayout>
 

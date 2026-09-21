@@ -58,13 +58,8 @@ public class CinematicLutOverlayView extends View {
 
     private void applyToPreview() {
         if (targetPreviewView == null) return;
-
-        android.graphics.ColorMatrixColorFilter filter = FilmSimulationProfile.getColorFilter(currentProfile, intensity);
-        if (filter != null) {
-            lutPaint.setColorFilter(filter);
-            targetPreviewView.setLayerType(View.LAYER_TYPE_HARDWARE, lutPaint);
-        } else {
-            targetPreviewView.setLayerType(View.LAYER_TYPE_NONE, null);
-        }
+        // 3D LUT color grading is now executed natively on the GPU via OpenGL ES SurfaceProcessor.
+        // Remove 2D ColorMatrix layer filter to prevent double-filtering and maximize performance.
+        targetPreviewView.setLayerType(View.LAYER_TYPE_NONE, null);
     }
 }

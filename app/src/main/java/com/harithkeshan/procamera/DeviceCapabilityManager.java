@@ -1,6 +1,10 @@
 package com.harithkeshan.procamera;
 
 import android.hardware.camera2.CameraCharacteristics;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaFormat;
+import android.util.Log;
 import android.util.Range;
 
 import androidx.annotation.NonNull;
@@ -32,6 +36,8 @@ public class DeviceCapabilityManager {
     private boolean supportsOIS = false;
     private boolean supportsEIS = false;
     private boolean supportsRaw = false;
+    private boolean supportsHevc = false;
+    private boolean supports10BitHdr = false;
     private boolean hasUltraWide = false;
     private boolean hasTelephoto = false;
     private float minZoomRatio = 1.0f;
@@ -171,6 +177,45 @@ public class DeviceCapabilityManager {
                 }
             }
 
+            // CameraX 1.5+ ImageCapture Capabilities (RAW / RAW_JPEG)
+            try {
+                androidx.camera.core.ImageCaptureCapabilities imgCaps =
+                        androidx.camera.core.ImageCapture.getImageCaptureCapabilities(cameraInfo);
+                java.util.Set<Integer> supportedFormats = imgCaps.getSupportedOutputFormats();
+                if (supportedFormats.contains(androidx.camera.core.ImageCapture.OUTPUT_FORMAT_RAW) ||
+                    supportedFormats.contains(androidx.camera.core.ImageCapture.OUTPUT_FORMAT_RAW_JPEG)) {
+                    this.supportsRaw = true;
+                }
+            } catch (Throwable ignored) {}
+
+            // HEVC and 10-bit HDR Encoder Support
+            try {
+                MediaCodecList codecList = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+                for (MediaCodecInfo codecInfo : codecList.getCodecInfos()) {
+                    if (!codecInfo.isEncoder()) continue;
+                    for (String type : codecInfo.getSupportedTypes()) {
+                        if (type.equalsIgnoreCase(MediaFormat.MIMETYPE_VIDEO_HEVC)) {
+                            this.supportsHevc = true;
+                            MediaCodecInfo.CodecCapabilities caps = codecInfo.getCapabilitiesForType(type);
+                            if (caps != null && caps.profileLevels != null) {
+                                for (MediaCodecInfo.CodecProfileLevel pl : caps.profileLevels) {
+                                    if (pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                                            || pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                                            || pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus) {
+                                        this.supports10BitHdr = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                    if (this.supportsHevc && this.supports10BitHdr) break;
+                }
+            } catch (Exception e) {
+                Log.w("DeviceCapabilityManager", "Error detecting HEVC support", e);
+            }
+
             // Manual Focus Distance
             Float minFocusDistance = c2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
             this.supportsManualFocus = (minFocusDistance != null && minFocusDistance > 0.0f);
@@ -215,6 +260,8 @@ public class DeviceCapabilityManager {
             this.supportsOIS = false;
             this.supportsVideoStabilization = !isFront;
             this.supportsRaw = false;
+            this.supportsHevc = false;
+            this.supports10BitHdr = false;
         }
     }
 
@@ -233,6 +280,9 @@ public class DeviceCapabilityManager {
     public boolean supportsOIS() { return supportsOIS; }
     public boolean supportsEIS() { return supportsEIS; }
     public boolean isRawSupported() { return supportsRaw; }
+    public boolean isRawCaptureSupported() { return supportsRaw && !isFrontCamera; }
+    public boolean supportsHevc() { return supportsHevc; }
+    public boolean supports10BitHdr() { return supports10BitHdr; }
     public boolean hasUltraWide() { return hasUltraWide; }
     public boolean hasTelephoto() { return hasTelephoto; }
     public float getMinZoomRatio() { return minZoomRatio; }

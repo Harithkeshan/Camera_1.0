@@ -727,68 +727,102 @@ public class RecordingController {
     }
 
     public void savePhotoToGallery(File photoFile, SimpleCallback callback) {
+        if (photoFile == null) {
+            if (callback != null) callback.onError("File is null");
+            return;
+        }
+        savePhotosToGallery(java.util.Collections.singletonList(photoFile), new MultiPhotoCallback() {
+            @Override
+            public void onSuccess(List<Uri> uris) {
+                if (callback != null) {
+                    callback.onSuccess(uris.isEmpty() ? null : uris.get(0));
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (callback != null) {
+                    callback.onError(error);
+                }
+            }
+        });
+    }
+
+    public void savePhotosToGallery(List<File> photoFiles, MultiPhotoCallback callback) {
         new Thread(() -> {
             try {
                 String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-                String fileName = "IMG_" + timestamp + ".jpg";
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
-                long nowSeconds = System.currentTimeMillis() / 1000;
-                long nowMillis = System.currentTimeMillis();
-                values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
-                values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
-
-                File targetFile = null;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ProCameraApp");
-                    values.put(MediaStore.Images.Media.DATE_TAKEN, nowMillis);
-                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
-                } else {
-                    File picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
-                    File appDir = new File(picturesDir, "ProCameraApp");
-                    if (!appDir.exists()) appDir.mkdirs();
-                    targetFile = new File(appDir, fileName);
-                    values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
-                }
-
+                List<Uri> resultUris = new ArrayList<>();
                 ContentResolver contentResolver = context.getContentResolver();
-                Uri newUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                if (newUri != null) {
-                    try (FileInputStream in = new FileInputStream(photoFile);
-                         FileChannel inChannel = in.getChannel();
-                         ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
-                         FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
-                        inChannel.transferTo(0, inChannel.size(), outChannel);
-                    }
-                    photoFile.delete();
 
+                for (File photoFile : photoFiles) {
+                    if (photoFile == null || !photoFile.exists()) continue;
+
+                    boolean isDng = photoFile.getName().toLowerCase(Locale.US).endsWith(".dng");
+                    String ext = isDng ? ".dng" : ".jpg";
+                    String mimeType = isDng ? "image/x-adobe-dng" : "image/jpeg";
+                    String fileName = "IMG_" + timestamp + ext;
+
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                    long nowSeconds = System.currentTimeMillis() / 1000;
+                    long nowMillis = System.currentTimeMillis();
+                    values.put(MediaStore.MediaColumns.DATE_ADDED, nowSeconds);
+                    values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSeconds);
+
+                    File targetFile = null;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ContentValues updateValues = new ContentValues();
-                        updateValues.put(MediaStore.Images.Media.IS_PENDING, 0);
-                        contentResolver.update(newUri, updateValues, null, null);
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ProCameraApp");
+                        values.put(MediaStore.Images.Media.DATE_TAKEN, nowMillis);
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    } else {
+                        File picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                        File appDir = new File(picturesDir, "ProCameraApp");
+                        if (!appDir.exists()) appDir.mkdirs();
+                        targetFile = new File(appDir, fileName);
+                        values.put(MediaStore.MediaColumns.DATA, targetFile.getAbsolutePath());
                     }
 
-                    try {
-                        String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
-                        if (realPath == null) {
-                            try (Cursor cursor = contentResolver.query(newUri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
-                                if (cursor != null && cursor.moveToFirst()) {
-                                    realPath = cursor.getString(0);
+                    Uri newUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (newUri != null) {
+                        try (FileInputStream in = new FileInputStream(photoFile);
+                             FileChannel inChannel = in.getChannel();
+                             ParcelFileDescriptor pfd = contentResolver.openFileDescriptor(newUri, "w");
+                             FileChannel outChannel = new FileOutputStream(pfd.getFileDescriptor()).getChannel()) {
+                            inChannel.transferTo(0, inChannel.size(), outChannel);
+                        }
+                        photoFile.delete();
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            ContentValues updateValues = new ContentValues();
+                            updateValues.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            contentResolver.update(newUri, updateValues, null, null);
+                        }
+
+                        try {
+                            String realPath = (targetFile != null) ? targetFile.getAbsolutePath() : null;
+                            if (realPath == null) {
+                                try (Cursor cursor = contentResolver.query(newUri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                                    if (cursor != null && cursor.moveToFirst()) {
+                                        realPath = cursor.getString(0);
+                                    }
                                 }
                             }
-                        }
-                        if (realPath != null) {
-                            MediaScannerConnection.scanFile(context, new String[]{realPath}, new String[]{"image/jpeg"}, null);
-                        }
-                        Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
-                        mediaScanIntent.setData(newUri);
-                        context.sendBroadcast(mediaScanIntent);
-                    } catch (Exception ignored) {}
+                            if (realPath != null) {
+                                MediaScannerConnection.scanFile(context, new String[]{realPath}, new String[]{mimeType}, null);
+                            }
+                            Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                            mediaScanIntent.setData(newUri);
+                            context.sendBroadcast(mediaScanIntent);
+                        } catch (Exception ignored) {}
+
+                        resultUris.add(newUri);
+                    }
                 }
 
                 new Handler(Looper.getMainLooper()).post(() -> {
-                    if (callback != null) callback.onSuccess(newUri);
+                    if (callback != null) callback.onSuccess(resultUris);
                 });
             } catch (Exception e) {
                 e.printStackTrace();
@@ -801,6 +835,11 @@ public class RecordingController {
 
     public interface SimpleCallback {
         void onSuccess(Uri uri);
+        void onError(String error);
+    }
+
+    public interface MultiPhotoCallback {
+        void onSuccess(List<Uri> uris);
         void onError(String error);
     }
 }

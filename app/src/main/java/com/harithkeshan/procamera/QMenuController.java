@@ -64,6 +64,7 @@ public class QMenuController {
     private final ViewPager2 viewPager;
     private final View dotPage1;
     private final View dotPage2;
+    private final View dotPage3;
     private final OnSettingChangeListener listener;
 
     private Mode currentMode = Mode.VIDEO;
@@ -79,6 +80,7 @@ public class QMenuController {
         this.viewPager = qmenuRootView.findViewById(R.id.viewPagerQMenu);
         this.dotPage1 = qmenuRootView.findViewById(R.id.dotPage1);
         this.dotPage2 = qmenuRootView.findViewById(R.id.dotPage2);
+        this.dotPage3 = qmenuRootView.findViewById(R.id.dotPage3);
 
         initModeConfigs();
         setupViewPager();
@@ -99,6 +101,7 @@ public class QMenuController {
         photoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         photoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         photoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
+        photoTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "RGB Histo", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.PHOTO, photoTiles);
 
         // 2. VIDEO MODE
@@ -117,6 +120,8 @@ public class QMenuController {
         videoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         videoTiles.add(new TileConfig("face_af", "Tracking AF", R.drawable.ic_face_eye_af, "OFF", List.of("OFF", "Face Track ON", "Center Point")));
         videoTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
+        // Page 3 (Overflow from 12 tiles)
+        videoTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "RGB Histo", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.VIDEO, videoTiles);
 
         // 3. PRO MODE
@@ -139,6 +144,8 @@ public class QMenuController {
         proTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
         proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "OFF (Tripod)")));
         proTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
+        // Page 3 (Overflow from 12 tiles)
+        proTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "RGB Histo", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.PRO, proTiles);
 
         // 4. CINEMA MODE
@@ -161,6 +168,8 @@ public class QMenuController {
         cinemaTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "OFF")));
         cinemaTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
+        // Page 3 (Overflow from 12 tiles)
+        cinemaTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "Waveform", List.of("Waveform", "RGB Histo", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.CINEMA, cinemaTiles);
 
         // 5. SLO-MO MODE
@@ -173,6 +182,7 @@ public class QMenuController {
         slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         slomoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         slomoTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
+        slomoTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "OFF", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.SLO_MO, slomoTiles);
 
         // 6. TIMELAPSE MODE
@@ -205,6 +215,7 @@ public class QMenuController {
                 "After 1 min",
                 "OFF"
         )));
+        lapseTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "OFF", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
         modeConfigurations.put(Mode.TIMELAPSE, lapseTiles);
     }
 
@@ -218,6 +229,11 @@ public class QMenuController {
 
                 dotPage2.setBackgroundResource(position == 1 ? R.drawable.bg_mode_pill_active : R.drawable.bg_hud_chip);
                 dotPage2.setAlpha(position == 1 ? 1.0f : 0.4f);
+
+                if (dotPage3 != null) {
+                    dotPage3.setBackgroundResource(position == 2 ? R.drawable.bg_mode_pill_active : R.drawable.bg_hud_chip);
+                    dotPage3.setAlpha(position == 2 ? 1.0f : 0.4f);
+                }
             }
         });
         updateMode(Mode.VIDEO);
@@ -267,7 +283,24 @@ public class QMenuController {
         return null;
     }
 
+    public void updateTileValue(Mode mode, String settingId, String newValue) {
+        TileConfig tile = getTile(mode, settingId);
+        if (tile != null) {
+            tile.currentValue = newValue;
+        }
+    }
+
     private TileConfig adaptTileForCapabilities(TileConfig original) {
+        if ("lut".equals(original.id)) {
+            List<String> lutOptions = new ArrayList<>(original.options);
+            if (FilmSimulationProfile.hasCustomLut()) {
+                if (!lutOptions.contains("Custom LUT")) {
+                    lutOptions.add("Custom LUT");
+                }
+            }
+            return new TileConfig(original.id, original.label, original.iconRes, original.currentValue, lutOptions);
+        }
+
         if (capabilityManager == null) return original;
 
         switch (original.id) {
@@ -405,7 +438,8 @@ public class QMenuController {
                 return original;
             }
             case "format": {
-                if (capabilityManager != null && !capabilityManager.isRawSupported()) {
+                if (capabilityManager != null && capabilityManager.isFrontCamera()) {
+                    original.currentValue = "JPEG";
                     List<String> formatOptions = List.of("JPEG", "RAW (DNG) [Unsupported]", "RAW + JPEG [Unsupported]");
                     return new TileConfig(original.id, original.label, original.iconRes, "JPEG", formatOptions);
                 }
@@ -438,14 +472,20 @@ public class QMenuController {
         List<TileConfig> allTiles = modeConfigurations.get(newMode);
         if (allTiles == null) return;
 
-        // Split tiles into Page 1 (first 6) and Page 2 (remaining) with hardware capability adaptation
+        // Split tiles into pages of 6 with hardware capability adaptation
         List<TileConfig> page1Tiles = new ArrayList<>();
         List<TileConfig> page2Tiles = new ArrayList<>();
+        List<TileConfig> page3Tiles = new ArrayList<>();
 
         for (int i = 0; i < allTiles.size(); i++) {
             TileConfig adapted = adaptTileForCapabilities(allTiles.get(i));
-            if (i < 6) page1Tiles.add(adapted);
-            else page2Tiles.add(adapted);
+            if (i < 6) {
+                page1Tiles.add(adapted);
+            } else if (i < 12) {
+                page2Tiles.add(adapted);
+            } else {
+                page3Tiles.add(adapted);
+            }
         }
 
         List<List<TileConfig>> pages = new ArrayList<>();
@@ -455,6 +495,13 @@ public class QMenuController {
             dotPage2.setVisibility(View.VISIBLE);
         } else {
             dotPage2.setVisibility(View.GONE);
+        }
+
+        if (!page3Tiles.isEmpty()) {
+            pages.add(page3Tiles);
+            if (dotPage3 != null) dotPage3.setVisibility(View.VISIBLE);
+        } else {
+            if (dotPage3 != null) dotPage3.setVisibility(View.GONE);
         }
 
         viewPager.setAdapter(new QMenuPagerAdapter(pages));

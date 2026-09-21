@@ -38,6 +38,8 @@ public class UiPanelController {
         void onLookAroundDimChanged(float dim, String name);
         void onHapticsChanged(String hapticsMode);
         void onVolumeKeyActionChanged(String action);
+        void onImportCustomLutRequested();
+        void onClearCustomLutRequested();
     }
 
     private interface OnChipSelectedCallback {
@@ -51,6 +53,11 @@ public class UiPanelController {
 
     private static final String PREFS_NAME = "pro_camera_settings_prefs";
     private final SharedPreferences prefs;
+    private DeviceCapabilityManager capabilityManager;
+
+    public void setCapabilityManager(DeviceCapabilityManager mgr) {
+        this.capabilityManager = mgr;
+    }
 
     private String currentCodec;
     private String currentBitrate;
@@ -64,6 +71,13 @@ public class UiPanelController {
     private float currentDim;
     private String currentVolumeAction;
     private String currentHaptics;
+    private TextView tvCustomLutVal;
+
+    public void updateCustomLutDisplay(String name) {
+        if (tvCustomLutVal != null) {
+            tvCustomLutVal.setText((name != null && !name.isEmpty()) ? name : "Factory Bundled");
+        }
+    }
 
     public UiPanelController(Context context, View dimOverlay, ImageButton btnSettings, OnDeepSettingsListener deepSettingsListener) {
         this.context = context;
@@ -178,7 +192,12 @@ public class UiPanelController {
         List<HorizontalScrollView> allTrays = new ArrayList<>();
 
         // 1. Video Encoding Codec Row
-        String[] codecOptions = new String[]{"H.264 (AVC)", "HEVC (H.265)"};
+        String[] codecOptions;
+        if (capabilityManager != null && capabilityManager.supportsHevc()) {
+            codecOptions = new String[]{"H.264 (AVC)", "HEVC (H.265)"};
+        } else {
+            codecOptions = new String[]{"H.264 (AVC)", "HEVC (H.265) [Unsupported]"};
+        }
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -216,7 +235,12 @@ public class UiPanelController {
         );
 
         // 3. Color Bit Depth / Dynamic Range Row
-        String[] depthOptions = new String[]{"8-bit Standard (16.7M)", "10-bit HDR / Log (1.07B)"};
+        String[] depthOptions;
+        if (capabilityManager != null && capabilityManager.supports10BitHdr()) {
+            depthOptions = new String[]{"8-bit Standard (16.7M)", "10-bit HDR / Log (1.07B)"};
+        } else {
+            depthOptions = new String[]{"8-bit Standard (16.7M)", "10-bit HDR [Unsupported]"};
+        }
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -232,6 +256,37 @@ public class UiPanelController {
                     prefs.edit().putString("pref_color_depth", currentColorDepth).apply();
                     boolean is10Bit = option.contains("10-bit");
                     if (deepSettingsListener != null) deepSettingsListener.onColorDepthChanged(currentColorDepth, is10Bit);
+                }
+        );
+
+        // 3b. Custom 3D LUT (.cube) Row
+        tvCustomLutVal = dialogView.findViewById(R.id.tvCustomLutVal);
+        String currentLutName = FilmSimulationProfile.hasCustomLut()
+                ? FilmSimulationProfile.getCustomLutName()
+                : "Factory Bundled";
+        if (tvCustomLutVal != null) {
+            tvCustomLutVal.setText(currentLutName);
+        }
+
+        String[] lutActions = new String[]{"Import .cube File...", "Clear Custom LUT"};
+        setupExpandableRow(
+                settingsContainer,
+                allTrays,
+                dialogView.findViewById(R.id.rowCustomLut),
+                tvCustomLutVal,
+                dialogView.findViewById(R.id.scrollCustomLut),
+                dialogView.findViewById(R.id.chipGroupCustomLut),
+                lutActions,
+                null,
+                -1,
+                (index, option) -> {
+                    if (index == 0) {
+                        if (deepSettingsListener != null) deepSettingsListener.onImportCustomLutRequested();
+                    } else {
+                        FilmSimulationProfile.clearCustomLut();
+                        if (tvCustomLutVal != null) tvCustomLutVal.setText("Factory Bundled");
+                        if (deepSettingsListener != null) deepSettingsListener.onClearCustomLutRequested();
+                    }
                 }
         );
 
@@ -540,6 +595,26 @@ public class UiPanelController {
     public String getCurrentDimName() { return currentDimName; }
     public String getCurrentVolumeAction() { return currentVolumeAction; }
     public String getCurrentHaptics() { return currentHaptics; }
+
+    public CameraController.VideoCodec getVideoCodec() {
+        if (currentCodec != null && (currentCodec.contains("HEVC") || currentCodec.contains("H.265"))) {
+            return CameraController.VideoCodec.HEVC;
+        }
+        return CameraController.VideoCodec.H264;
+    }
+
+    public CameraController.VideoBitratePreset getVideoBitratePreset() {
+        if (currentBitrate != null && currentBitrate.contains("25")) {
+            return CameraController.VideoBitratePreset.STANDARD;
+        } else if (currentBitrate != null && (currentBitrate.contains("100") || currentBitrate.contains("Cinema"))) {
+            return CameraController.VideoBitratePreset.CINEMA_PRO;
+        }
+        return CameraController.VideoBitratePreset.HIGH;
+    }
+
+    public boolean isColorDepth10Bit() {
+        return currentColorDepth != null && currentColorDepth.contains("10-bit");
+    }
 
     public CameraController.NoiseReductionMode getNoiseReductionMode() {
         if (currentNoiseReduction != null && currentNoiseReduction.contains("Minimal")) {

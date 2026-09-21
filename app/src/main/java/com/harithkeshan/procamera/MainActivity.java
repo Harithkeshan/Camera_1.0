@@ -33,6 +33,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.CameraControl;
@@ -56,6 +58,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity implements RecordingController.Callbacks {
 
+    private ActivityResultLauncher<String[]> customLutPickerLauncher;
     private PreviewView previewView;
     private FaceOverlayView faceOverlay;
     private CinematicBokehOverlayView bokehOverlay;
@@ -156,6 +159,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private boolean isHighSpeedSupportedOnDevice = true;
     private AudioVuMeterView audioVuMeterView;
     private AudioLevelMonitor audioLevelMonitor;
+    private ExposureScopesView exposureScopesView;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
     private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 101;
@@ -169,7 +173,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        customLutPickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri != null) {
+                        handleCustomLutPicked(uri);
+                    }
+                }
+        );
+
         initViews();
+        FilmSimulationProfile.preloadLuts(this);
 
         cameraExecutor = Executors.newSingleThreadExecutor();
         faceDetectionAnalyzer = new FaceDetectionAnalyzer();
@@ -345,6 +359,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             timelapseBlackoutOverlay.setOnClickListener(v -> wakeDisplayTemporarily());
         }
         audioVuMeterView = findViewById(R.id.audioVuMeterView);
+        exposureScopesView = findViewById(R.id.exposureScopesView);
+        if (exposureScopesView != null) {
+            exposureScopesView.setOnScopeModeChangedListener((newMode, modeLabel) -> {
+                if (cameraController != null && cameraController.getExposureScopesProcessor() != null) {
+                    cameraController.getExposureScopesProcessor().setScopeMode(newMode);
+                }
+                if (qMenuController != null) {
+                    qMenuController.updateTileValue(currentAppMode, "scope", modeLabel);
+                }
+            });
+        }
     }
 
     private void initControllers() {
@@ -422,16 +447,56 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         uiPanelController = new UiPanelController(this, dimOverlay, btnSettings, new UiPanelController.OnDeepSettingsListener() {
             @Override
             public void onCodecChanged(String codec) {
+                if (cameraController != null) {
+                    CameraController.VideoCodec newCodec = (codec.contains("H.265") || codec.contains("HEVC"))
+                            ? CameraController.VideoCodec.HEVC
+                            : CameraController.VideoCodec.H264;
+                    cameraController.setVideoCodec(newCodec);
+                    if (recordingController != null && !recordingController.isRecording()) {
+                        startCameraSource();
+                    } else if (recordingController != null && recordingController.isRecording()) {
+                        Toast.makeText(MainActivity.this, "Codec change will apply on next recording", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                updateHudChip();
                 Toast.makeText(MainActivity.this, "Codec: " + codec, Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onBitrateChanged(String bitrate) {
+                if (cameraController != null) {
+                    CameraController.VideoBitratePreset preset;
+                    if (bitrate.contains("100") || bitrate.contains("Cinema")) {
+                        preset = CameraController.VideoBitratePreset.CINEMA_PRO;
+                    } else if (bitrate.contains("50") || bitrate.contains("High")) {
+                        preset = CameraController.VideoBitratePreset.HIGH;
+                    } else {
+                        preset = CameraController.VideoBitratePreset.STANDARD;
+                    }
+                    cameraController.setBitratePreset(preset);
+                    if (recordingController != null && !recordingController.isRecording()) {
+                        startCameraSource();
+                    } else if (recordingController != null && recordingController.isRecording()) {
+                        Toast.makeText(MainActivity.this, "Bitrate change will apply on next recording", Toast.LENGTH_SHORT).show();
+                    }
+                }
                 Toast.makeText(MainActivity.this, "Bitrate: " + bitrate, Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onColorDepthChanged(String depth, boolean is10Bit) {
+                if (cameraController != null) {
+                    cameraController.setHdr10Bit(is10Bit);
+                    if (is10Bit) {
+                        cameraController.setVideoCodec(CameraController.VideoCodec.HEVC);
+                    }
+                    if (recordingController != null && !recordingController.isRecording()) {
+                        startCameraSource();
+                    } else if (recordingController != null && recordingController.isRecording()) {
+                        Toast.makeText(MainActivity.this, "Color depth change will apply on next recording", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                updateHudChip();
                 Toast.makeText(MainActivity.this, "Color: " + depth, Toast.LENGTH_SHORT).show();
             }
 
@@ -480,6 +545,28 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             public void onVolumeKeyActionChanged(String action) {
                 currentVolumeKeyAction = action;
                 Toast.makeText(MainActivity.this, "Volume Key: " + action, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onImportCustomLutRequested() {
+                if (customLutPickerLauncher != null) {
+                    customLutPickerLauncher.launch(new String[]{"*/*"});
+                }
+            }
+
+            @Override
+            public void onClearCustomLutRequested() {
+                FilmSimulationProfile.clearCustomLut();
+                if (cameraController != null) {
+                    cameraController.setFilmProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
+                }
+                if (lutOverlay != null) {
+                    lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
+                }
+                if (qMenuController != null) {
+                    qMenuController.updateTileValue(currentAppMode, "lut", "Natural");
+                }
+                Toast.makeText(MainActivity.this, "Custom LUT Cleared (Factory Bundled)", Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -923,6 +1010,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             }
         }
 
+        // Exposure Scopes (RGB Histogram / Waveform): apply setting for newly selected mode
+        if (qMenuController != null) {
+            QMenuController.TileConfig scopeTile = qMenuController.getTile(mode, "scope");
+            if (scopeTile != null) {
+                if (cameraController != null && cameraController.getExposureScopesProcessor() != null) {
+                    cameraController.getExposureScopesProcessor().setScopeModeByString(scopeTile.currentValue);
+                }
+                if (exposureScopesView != null) {
+                    exposureScopesView.setScopeMode(scopeTile.currentValue);
+                }
+            }
+        }
+
         if (mode == QMenuController.Mode.PHOTO) {
             btnRecord.setImageResource(R.drawable.ic_shutter_photo);
             currentFps = 30;
@@ -1191,14 +1291,70 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
     }
 
+    private void handleCustomLutPicked(Uri uri) {
+        String displayName = "Custom.cube";
+        try (android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (nameIndex != -1) {
+                    displayName = cursor.getString(nameIndex);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        boolean success = FilmSimulationProfile.loadCustomLut(this, uri, displayName);
+        if (success) {
+            String lutName = FilmSimulationProfile.getCustomLutName();
+            if (cameraController != null) {
+                cameraController.setFilmProfile(FilmSimulationProfile.ProfileType.CUSTOM, 1.0f);
+            }
+            if (lutOverlay != null) {
+                lutOverlay.setProfile(FilmSimulationProfile.ProfileType.CUSTOM, 1.0f);
+            }
+            if (uiPanelController != null) {
+                uiPanelController.updateCustomLutDisplay(lutName);
+            }
+            if (qMenuController != null) {
+                qMenuController.updateTileValue(currentAppMode, "lut", "Custom LUT");
+            }
+            Toast.makeText(this, "Loaded 3D LUT: " + lutName, Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "Failed to parse .cube file", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void applyQMenuSetting(String settingId, String newValue) {
         switch (settingId) {
             case "format":
-                if (newValue.contains("RAW + JPEG")) currentPhotoFormat = "RAW+JPG";
-                else if (newValue.contains("RAW")) currentPhotoFormat = "RAW";
-                else currentPhotoFormat = "JPEG";
+                if (newValue.contains("RAW + JPEG")) {
+                    currentPhotoFormat = "RAW+JPG";
+                } else if (newValue.contains("RAW")) {
+                    currentPhotoFormat = "RAW";
+                } else {
+                    currentPhotoFormat = "JPEG";
+                }
+
+                if (isFrontCamera && !"JPEG".equals(currentPhotoFormat)) {
+                    Toast.makeText(this, "Front camera does not support RAW capture", Toast.LENGTH_SHORT).show();
+                    currentPhotoFormat = "JPEG";
+                    if (qMenuController != null) {
+                        qMenuController.updateTileValue(QMenuController.Mode.PHOTO, "format", "JPEG");
+                    }
+                }
+
+                if (cameraController != null) {
+                    if ("RAW+JPG".equals(currentPhotoFormat)) {
+                        cameraController.setPhotoFormat(CameraController.PhotoFormat.RAW_JPEG);
+                    } else if ("RAW".equals(currentPhotoFormat)) {
+                        cameraController.setPhotoFormat(CameraController.PhotoFormat.RAW);
+                    } else {
+                        cameraController.setPhotoFormat(CameraController.PhotoFormat.JPEG);
+                    }
+                }
+
                 if (currentAppMode == QMenuController.Mode.PHOTO) {
                     updatePhotoHudChip();
+                    startCameraSource();
                 }
                 break;
             case "res":
@@ -1434,13 +1590,20 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "lut":
+                FilmSimulationProfile.ProfileType chosenProfile;
+                if (newValue.contains("Kodak")) chosenProfile = FilmSimulationProfile.ProfileType.KODAK_2383;
+                else if (newValue.contains("Teal")) chosenProfile = FilmSimulationProfile.ProfileType.TEAL_AND_ORANGE;
+                else if (newValue.contains("Fuji")) chosenProfile = FilmSimulationProfile.ProfileType.FUJI_ETERNA;
+                else if (newValue.contains("Log")) chosenProfile = FilmSimulationProfile.ProfileType.CINE_LOG;
+                else if (newValue.contains("Noir") || newValue.contains("Mono")) chosenProfile = FilmSimulationProfile.ProfileType.MONOCHROME_NOIR;
+                else if (newValue.contains("Custom") && FilmSimulationProfile.hasCustomLut()) chosenProfile = FilmSimulationProfile.ProfileType.CUSTOM;
+                else chosenProfile = FilmSimulationProfile.ProfileType.NATURAL;
+
+                if (cameraController != null) {
+                    cameraController.setFilmProfile(chosenProfile, 1.0f);
+                }
                 if (lutOverlay != null) {
-                    if (newValue.contains("Kodak")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.KODAK_2383, 1.0f);
-                    else if (newValue.contains("Teal")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.TEAL_AND_ORANGE, 1.0f);
-                    else if (newValue.contains("Fuji")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.FUJI_ETERNA, 1.0f);
-                    else if (newValue.contains("Log")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.CINE_LOG, 1.0f);
-                    else if (newValue.contains("Noir") || newValue.contains("Mono")) lutOverlay.setProfile(FilmSimulationProfile.ProfileType.MONOCHROME_NOIR, 1.0f);
-                    else lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
+                    lutOverlay.setProfile(chosenProfile, 1.0f);
                 }
                 break;
             case "aperture":
@@ -1534,6 +1697,14 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 if (cameraController != null) {
                     cameraController.setStabilizationMode(currentStabilizationMode);
+                }
+                break;
+            case "scope":
+                if (cameraController != null && cameraController.getExposureScopesProcessor() != null) {
+                    cameraController.getExposureScopesProcessor().setScopeModeByString(newValue);
+                }
+                if (exposureScopesView != null) {
+                    exposureScopesView.setScopeMode(newValue);
                 }
                 break;
         }
@@ -1648,34 +1819,56 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     }
 
     private void takePhoto() {
-        File photoFile = new File(getExternalFilesDir(null), "IMG_" + System.currentTimeMillis() + ".jpg");
-        if (cameraController != null) {
-            cameraController.takePhoto(photoFile, new ImageCapture.OnImageSavedCallback() {
-                @Override
-                public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
-                    recordingController.savePhotoToGallery(photoFile, new RecordingController.SimpleCallback() {
-                        @Override
-                        public void onSuccess(Uri uri) {
-                            runOnUiThread(() -> {
-                                Toast.makeText(MainActivity.this, "Photo Saved!", Toast.LENGTH_SHORT).show();
-                                latestSavedUri = uri;
-                                updateGalleryThumbnail(uri);
-                            });
-                        }
+        if (cameraController == null) return;
+        long timestamp = System.currentTimeMillis();
+        CameraController.PhotoFormat format = cameraController.getPhotoFormat();
 
-                        @Override
-                        public void onError(String error) {
-                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Error: " + error, Toast.LENGTH_SHORT).show());
-                        }
-                    });
-                }
-
-                @Override
-                public void onError(@NonNull ImageCaptureException exception) {
-                    Toast.makeText(MainActivity.this, "Capture failed: " + exception.getMessage(), Toast.LENGTH_SHORT).show();
-                }
-            });
+        File rawFile = null;
+        File jpegFile = null;
+        if (format == CameraController.PhotoFormat.RAW_JPEG) {
+            rawFile = new File(getExternalFilesDir(null), "IMG_" + timestamp + ".dng");
+            jpegFile = new File(getExternalFilesDir(null), "IMG_" + timestamp + ".jpg");
+        } else if (format == CameraController.PhotoFormat.RAW) {
+            rawFile = new File(getExternalFilesDir(null), "IMG_" + timestamp + ".dng");
+        } else {
+            jpegFile = new File(getExternalFilesDir(null), "IMG_" + timestamp + ".jpg");
         }
+
+        cameraController.capturePhoto(rawFile, jpegFile, new CameraController.PhotoCaptureCallback() {
+            @Override
+            public void onSuccess(List<File> savedFiles) {
+                recordingController.savePhotosToGallery(savedFiles, new RecordingController.MultiPhotoCallback() {
+                    @Override
+                    public void onSuccess(List<Uri> uris) {
+                        runOnUiThread(() -> {
+                            String message = "Photo Saved!";
+                            if (format == CameraController.PhotoFormat.RAW_JPEG) {
+                                message = "RAW + JPEG Saved!";
+                            } else if (format == CameraController.PhotoFormat.RAW) {
+                                message = "RAW (DNG) Saved!";
+                            }
+                            Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+
+                            Uri thumbUri = (uris != null && !uris.isEmpty()) ? uris.get(uris.size() - 1) : null;
+                            if (thumbUri != null) {
+                                latestSavedUri = thumbUri;
+                                updateGalleryThumbnail(thumbUri);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this, "Error: " + error, Toast.LENGTH_SHORT).show());
+                    }
+                });
+            }
+
+            @Override
+            public void onError(Exception exception) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Capture failed: " + exception.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        });
     }
 
     private void toggleCamera() {
@@ -1712,6 +1905,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         if (isFrontCamera) {
             if (btnZoom05 != null) btnZoom05.setVisibility(View.GONE);
             if (btnZoom1 != null) setZoom(1.0f, btnZoom1, false);
+            if (!"JPEG".equals(currentPhotoFormat)) {
+                currentPhotoFormat = "JPEG";
+                if (qMenuController != null) {
+                    qMenuController.updateTileValue(QMenuController.Mode.PHOTO, "format", "JPEG");
+                }
+                updatePhotoHudChip();
+            }
         } else {
             if (btnZoom05 != null) btnZoom05.setVisibility(View.VISIBLE);
         }
@@ -1738,6 +1938,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     });
                     recordingController.startRecording();
                 }
+                runOnUiThread(MainActivity.this::updateHudChip);
             }
 
             @Override
@@ -1746,6 +1947,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     if (qMenuController != null) {
                         qMenuController.setSelectedResolution(currentResolution);
                         qMenuController.setCapabilityManager(capabilities);
+                    }
+                    if (uiPanelController != null) {
+                        uiPanelController.setCapabilityManager(capabilities);
                     }
 
                     // Adapt Zoom Pills dynamically
@@ -1762,8 +1966,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     // Fallback resolution if 4K is selected on non-4K sensor
                     if (currentResolution.contains("4K") && !capabilities.is4kSupported()) {
                         currentResolution = "1080p FHD";
-                        chipResFps.setText(currentResolution + " " + currentFps);
                     }
+                    updateHudChip();
                 });
             }
 
@@ -1801,12 +2005,40 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 cinematicBokehProcessor.setAperture(CinematicBokehProcessor.Aperture.F1_4);
             }
         }
+
+        // Live Scopes (RGB Histogram / Waveform Monitor) Engine
+        if (cameraController.getExposureScopesProcessor() != null) {
+            cameraController.getExposureScopesProcessor().setListener(data -> {
+                if (exposureScopesView != null) {
+                    exposureScopesView.setScopeData(data);
+                }
+            });
+            if (qMenuController != null) {
+                QMenuController.TileConfig scopeTile = qMenuController.getTile(currentAppMode, "scope");
+                if (scopeTile != null) {
+                    cameraController.getExposureScopesProcessor().setScopeModeByString(scopeTile.currentValue);
+                    if (exposureScopesView != null) {
+                        exposureScopesView.setScopeMode(scopeTile.currentValue);
+                    }
+                }
+            }
+        }
         if (uiPanelController != null) {
             cameraController.setNoiseReductionMode(uiPanelController.getNoiseReductionMode());
             cameraController.setEdgeMode(uiPanelController.getEdgeMode());
             cameraController.setAntibandingMode(uiPanelController.getAntibandingMode());
+            cameraController.setVideoCodec(uiPanelController.getVideoCodec());
+            cameraController.setBitratePreset(uiPanelController.getVideoBitratePreset());
+            cameraController.setHdr10Bit(uiPanelController.isColorDepth10Bit());
         }
         cameraController.setCinemaMode(currentAppMode == QMenuController.Mode.CINEMA);
+        if ("RAW+JPG".equals(currentPhotoFormat)) {
+            cameraController.setPhotoFormat(CameraController.PhotoFormat.RAW_JPEG);
+        } else if ("RAW".equals(currentPhotoFormat)) {
+            cameraController.setPhotoFormat(CameraController.PhotoFormat.RAW);
+        } else {
+            cameraController.setPhotoFormat(CameraController.PhotoFormat.JPEG);
+        }
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);
         cameraController.startCamera(isFrontCamera, quality, currentFps, isPhotoMode, currentStabilizationMode, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
     }
@@ -1855,6 +2087,40 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         } catch (Exception e) {
             tvBatteryStorage.setText("STORAGE OK");
         }
+    }
+
+    private void updateHudChip() {
+        if (chipResFps == null) return;
+        if (currentAppMode == QMenuController.Mode.PHOTO) {
+            updatePhotoHudChip();
+            return;
+        } else if (currentAppMode == QMenuController.Mode.SLO_MO) {
+            int multiplier = Math.max(1, currentFps / 30);
+            chipResFps.setText(currentResolution + " " + currentFps + "fps (" + multiplier + "x)");
+            return;
+        } else if (currentAppMode == QMenuController.Mode.TIMELAPSE) {
+            QMenuController.TileConfig speedTile = qMenuController != null ? qMenuController.getTile(QMenuController.Mode.TIMELAPSE, "speed") : null;
+            String speedVal = speedTile != null ? speedTile.currentValue : "3s (90x)";
+            int intervalSec = 3;
+            if (speedVal.contains("1s")) intervalSec = 1;
+            else if (speedVal.contains("5s")) intervalSec = 5;
+            else if (speedVal.contains("10s")) intervalSec = 10;
+            else if (speedVal.contains("30s")) intervalSec = 30;
+            int mult = intervalSec * 30;
+            String cleanRes = currentResolution.replace(" UHD", "").replace(" FHD", "").replace(" HD", "");
+            chipResFps.setText(cleanRes + " " + intervalSec + "s (" + mult + "x)");
+            return;
+        }
+
+        String codecTag = "";
+        if (cameraController != null) {
+            if (cameraController.isHdr10Bit()) {
+                codecTag = " · 10-bit";
+            } else if (cameraController.getVideoCodec() == CameraController.VideoCodec.HEVC) {
+                codecTag = " · H.265";
+            }
+        }
+        chipResFps.setText(currentResolution + " " + currentFps + codecTag);
     }
 
     @Override

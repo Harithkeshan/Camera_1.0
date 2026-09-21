@@ -3,6 +3,7 @@ package com.harithkeshan.procamera;
 import com.harithkeshan.procamera.R;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.RggbChannelVector;
@@ -21,6 +22,7 @@ import androidx.camera.core.Camera;
 import androidx.camera.core.CameraControl;
 import androidx.camera.core.CameraInfo;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.DynamicRange;
 import androidx.camera.core.ExperimentalGetImage;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
@@ -31,6 +33,7 @@ import androidx.camera.core.MeteringPointFactory;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.video.FallbackStrategy;
+import androidx.camera.core.ImageCaptureCapabilities;
 import androidx.camera.video.Quality;
 import androidx.camera.video.QualitySelector;
 import androidx.camera.video.Recorder;
@@ -45,6 +48,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
 public class CameraController {
@@ -78,6 +82,26 @@ public class CameraController {
         OFF,
         STEADY,
         ULTRA
+    }
+
+    public enum VideoCodec {
+        H264,   // AVC — maximum compatibility
+        HEVC    // H.265 — better compression, required for 10-bit
+    }
+
+    public enum VideoBitratePreset {
+        STANDARD(25_000_000),    // 25 Mbps
+        HIGH(50_000_000),        // 50 Mbps
+        CINEMA_PRO(100_000_000); // 100 Mbps
+
+        public final int bitsPerSecond;
+        VideoBitratePreset(int bps) { this.bitsPerSecond = bps; }
+    }
+
+    public enum PhotoFormat {
+        JPEG,
+        RAW,
+        RAW_JPEG
     }
 
     public static class LensInfo {
@@ -114,6 +138,7 @@ public class CameraController {
     private CinematicBokehProcessor bokehProcessor;
     private final FocusPeakingProcessor focusPeakingProcessor = new FocusPeakingProcessor();
     private final ZebraStripesProcessor zebraStripesProcessor = new ZebraStripesProcessor();
+    private final ExposureScopesProcessor exposureScopesProcessor = new ExposureScopesProcessor();
 
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
@@ -122,7 +147,13 @@ public class CameraController {
     private boolean isTorchActive = false;
     private boolean isFrontCamera = false;
 
-    private static final int TARGET_VIDEO_BITRATE = 35_000_000;
+    // Video Encoding Configuration (set from Deep Settings)
+    private VideoCodec videoCodec = VideoCodec.H264;
+    private VideoBitratePreset bitratePreset = VideoBitratePreset.STANDARD;
+    private boolean isHdr10Bit = false;
+
+    // Photo Format Configuration (JPEG, RAW, RAW_JPEG)
+    private PhotoFormat photoFormat = PhotoFormat.JPEG;
     
     private final List<LensInfo> availableLenses = new ArrayList<>();
     private LensType currentLensType = LensType.MAIN;
@@ -174,18 +205,54 @@ public class CameraController {
         return this.isCinemaMode;
     }
 
+    private FilmSimulationProfile.ProfileType currentFilmProfile = FilmSimulationProfile.ProfileType.NATURAL;
+    private float currentLutIntensity = 1.0f;
+
     private synchronized void initCinematicEffect() {
         if (surfaceProcessor == null) {
             surfaceProcessor = new CinematicSurfaceProcessor();
             cinematicCameraEffect = new CinematicCameraEffect(
-                    androidx.camera.core.CameraEffect.VIDEO_CAPTURE,
+                    androidx.camera.core.CameraEffect.PREVIEW | androidx.camera.core.CameraEffect.VIDEO_CAPTURE,
                     surfaceProcessor.getGlExecutor(),
                     surfaceProcessor,
-                    throwable -> android.util.Log.e("CameraController", "Cinematic Effect Error: " + throwable.getMessage())
+                    throwable -> android.util.Log.e("CameraController", "CameraEffect Error: " + throwable.getMessage())
             );
             if (bokehProcessor != null) {
                 bokehProcessor.setSurfaceProcessor(surfaceProcessor);
             }
+            applyFilmProfileToSurfaceProcessor();
+        }
+    }
+
+    public void setFilmProfile(FilmSimulationProfile.ProfileType profile, float intensity) {
+        this.currentFilmProfile = (profile != null) ? profile : FilmSimulationProfile.ProfileType.NATURAL;
+        this.currentLutIntensity = Math.max(0.0f, Math.min(1.0f, intensity));
+        initCinematicEffect();
+        applyFilmProfileToSurfaceProcessor();
+    }
+
+    public FilmSimulationProfile.ProfileType getFilmProfile() {
+        return currentFilmProfile;
+    }
+
+    public float getLutIntensity() {
+        return currentLutIntensity;
+    }
+
+    private void applyFilmProfileToSurfaceProcessor() {
+        if (surfaceProcessor == null) return;
+        if (currentFilmProfile == FilmSimulationProfile.ProfileType.NATURAL || currentLutIntensity <= 0.001f) {
+            surfaceProcessor.setLut(null, 0.0f);
+        } else {
+            cameraExecutor.execute(() -> {
+                LutCubeParser.LutData lutData = FilmSimulationProfile.getLutData(context, currentFilmProfile);
+                if (lutData != null) {
+                    surfaceProcessor.setLut(lutData, currentLutIntensity);
+                    Log.d("CameraController", "Applied LUT to surface processor: " + currentFilmProfile + " (" + lutData.size + "^3)");
+                } else {
+                    Log.e("CameraController", "Failed to load LUT data for " + currentFilmProfile);
+                }
+            });
         }
     }
 
@@ -221,6 +288,10 @@ public class CameraController {
 
     public ZebraStripesProcessor getZebraStripesProcessor() {
         return zebraStripesProcessor;
+    }
+
+    public ExposureScopesProcessor getExposureScopesProcessor() {
+        return exposureScopesProcessor;
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -502,10 +573,25 @@ public class CameraController {
 
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
                         .setQualitySelector(qualitySelector)
-                        .setTargetVideoEncodingBitRate(TARGET_VIDEO_BITRATE);
+                        .setTargetVideoEncodingBitRate(bitratePreset.bitsPerSecond);
 
                 VideoCapture.Builder<Recorder> videoCaptureBuilder =
                         new VideoCapture.Builder<>(recorderBuilder.build());
+
+                // Apply HDR / 10-bit Dynamic Range (forces HEVC encoder on supported devices)
+                if (isHdr10Bit && !isFrontCamera) {
+                    try {
+                        videoCaptureBuilder.setDynamicRange(DynamicRange.HLG_10_BIT);
+                        Log.d("CameraController", "10-bit HLG HDR enabled (HEVC)");
+                    } catch (Exception e) {
+                        Log.w("CameraController", "HLG 10-bit not supported, falling back to SDR", e);
+                        this.isHdr10Bit = false;
+                    }
+                } else if (videoCodec == VideoCodec.HEVC && !isHdr10Bit) {
+                    try {
+                        videoCaptureBuilder.setDynamicRange(DynamicRange.SDR);
+                    } catch (Exception ignored) {}
+                }
 
                 if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
                     try {
@@ -536,12 +622,42 @@ public class CameraController {
                     } catch (Exception ignored) {}
                 }
 
+                if (videoCodec == VideoCodec.HEVC && !isHdr10Bit && !isFrontCamera) {
+                    try {
+                        videoExtender.setCaptureRequestOption(
+                                CaptureRequest.CONTROL_CAPTURE_INTENT,
+                                CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
+                        );
+                    } catch (Exception ignored) {}
+                }
+
                 VideoCapture<Recorder> videoCapture = videoCaptureBuilder.build();
 
                 // ── Image Capture Setup (for Time-lapse & Photo captures) ──
                 ImageCapture.Builder imageCaptureBuilder = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                         .setFlashMode(currentFlashMode);
+
+                if (isPhotoMode && !isFrontCamera) {
+                    try {
+                        CameraInfo selInfo = cameraProvider.getCameraInfo(cameraSelector);
+                        ImageCaptureCapabilities caps = ImageCapture.getImageCaptureCapabilities(selInfo);
+                        Set<Integer> supportedFormats = caps.getSupportedOutputFormats();
+                        if (photoFormat == PhotoFormat.RAW && supportedFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW)) {
+                            imageCaptureBuilder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW);
+                            Log.d("CameraController", "Configured ImageCapture with OUTPUT_FORMAT_RAW");
+                        } else if (photoFormat == PhotoFormat.RAW_JPEG && supportedFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)) {
+                            imageCaptureBuilder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG);
+                            Log.d("CameraController", "Configured ImageCapture with OUTPUT_FORMAT_RAW_JPEG");
+                        } else {
+                            imageCaptureBuilder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG);
+                        }
+                    } catch (Exception e) {
+                        Log.w("CameraController", "Could not query ImageCaptureCapabilities, fallback to JPEG: " + e.getMessage());
+                        imageCaptureBuilder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG);
+                    }
+                }
+
                 Camera2Interop.Extender<ImageCapture> imageExtender = new Camera2Interop.Extender<>(imageCaptureBuilder);
                 applyCamera2Options(imageExtender);
                 this.imageCapture = imageCaptureBuilder.build();
@@ -583,6 +699,9 @@ public class CameraController {
                         if (zebraStripesProcessor != null && zebraStripesProcessor.isZebraActive()) {
                             zebraStripesProcessor.processImage(imageProxy);
                         }
+                        if (exposureScopesProcessor != null && exposureScopesProcessor.isScopeActive()) {
+                            exposureScopesProcessor.processImage(imageProxy);
+                        }
                         faceDetectionAnalyzer.analyze(imageProxy);
                     });
                 }
@@ -590,47 +709,45 @@ public class CameraController {
                 cameraProvider.unbindAll();
                 Camera camera;
                 try {
-                    if (isPhotoMode) {
-                        camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner, cameraSelector, preview, this.imageCapture, imageAnalysis);
-                    } else if (fps > 60) {
+                    if (fps > 60) {
                         // High-speed / Slo-Mo mode: Camera2 HALs restrict high-framerate sessions to 2 streams (preview + video).
                         // Running CPU imageAnalysis at 120/240 FPS causes severe lag and session creation rejection.
                         camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner, cameraSelector, preview, videoCapture);
                     } else {
-                        if (isCinemaMode) {
-                            initCinematicEffect();
-                            androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
-                                    .addUseCase(preview)
-                                    .addUseCase(videoCapture)
-                                    .addUseCase(imageAnalysis);
-                            if (cinematicCameraEffect != null) {
-                                groupBuilder.addEffect(cinematicCameraEffect);
-                            }
-                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
+                        initCinematicEffect();
+                        androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
+                                .addUseCase(preview);
+                        if (isPhotoMode) {
+                            groupBuilder.addUseCase(this.imageCapture);
                         } else {
-                            camera = cameraProvider.bindToLifecycle(
-                                    lifecycleOwner, cameraSelector, preview, videoCapture, imageAnalysis);
+                            groupBuilder.addUseCase(videoCapture);
                         }
+                        groupBuilder.addUseCase(imageAnalysis);
+                        if (cinematicCameraEffect != null) {
+                            groupBuilder.addEffect(cinematicCameraEffect);
+                        }
+                        camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
                     }
                 } catch (Exception bindEx) {
                     Log.w("CameraController", "Concurrent 3-stream bind failed, falling back to 2 streams: " + bindEx.getMessage());
                     cameraProvider.unbindAll();
-                    if (isPhotoMode) {
+                    if (fps > 60) {
                         camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner, cameraSelector, preview, this.imageCapture);
+                                lifecycleOwner, cameraSelector, preview, videoCapture);
                     } else {
-                        if (isCinemaMode && cinematicCameraEffect != null) {
-                            androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
-                                    .addUseCase(preview)
-                                    .addUseCase(videoCapture)
-                                    .addEffect(cinematicCameraEffect);
-                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
+                        initCinematicEffect();
+                        androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
+                                .addUseCase(preview);
+                        if (isPhotoMode) {
+                            groupBuilder.addUseCase(this.imageCapture);
                         } else {
-                            camera = cameraProvider.bindToLifecycle(
-                                    lifecycleOwner, cameraSelector, preview, videoCapture);
+                            groupBuilder.addUseCase(videoCapture);
                         }
+                        if (cinematicCameraEffect != null) {
+                            groupBuilder.addEffect(cinematicCameraEffect);
+                        }
+                        camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
                     }
                 }
                 
@@ -713,6 +830,30 @@ public class CameraController {
 
     public DeviceCapabilityManager getCapabilityManager() {
         return capabilityManager;
+    }
+
+    public void setVideoCodec(VideoCodec codec) {
+        this.videoCodec = codec;
+    }
+
+    public void setBitratePreset(VideoBitratePreset preset) {
+        this.bitratePreset = preset;
+    }
+
+    public void setHdr10Bit(boolean enabled) {
+        this.isHdr10Bit = enabled;
+    }
+
+    public VideoCodec getVideoCodec() { return videoCodec; }
+    public VideoBitratePreset getBitratePreset() { return bitratePreset; }
+    public boolean isHdr10Bit() { return isHdr10Bit; }
+
+    public void setPhotoFormat(PhotoFormat format) {
+        this.photoFormat = (format != null) ? format : PhotoFormat.JPEG;
+    }
+
+    public PhotoFormat getPhotoFormat() {
+        return this.photoFormat;
     }
 
     private NoiseReductionMode noiseReductionMode = NoiseReductionMode.FAST;
@@ -1197,6 +1338,83 @@ public class CameraController {
 
     public void setZoom(float zoom) {
         setCurrentZoom(zoom);
+    }
+
+    public interface PhotoCaptureCallback {
+        void onSuccess(List<File> savedFiles);
+        void onError(Exception exception);
+    }
+
+    public void capturePhoto(File rawFile, File jpegFile, PhotoCaptureCallback callback) {
+        if (imageCapture == null) {
+            if (callback != null) callback.onError(new IllegalStateException("ImageCapture not bound"));
+            return;
+        }
+
+        if (photoFormat == PhotoFormat.RAW_JPEG && rawFile != null && jpegFile != null) {
+            ImageCapture.OutputFileOptions rawOptions = new ImageCapture.OutputFileOptions.Builder(rawFile).build();
+            ImageCapture.OutputFileOptions jpegOptions = new ImageCapture.OutputFileOptions.Builder(jpegFile).build();
+
+            imageCapture.takePicture(rawOptions, jpegOptions, cameraExecutor, new ImageCapture.OnImageSavedCallback() {
+                @Override
+                public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
+                    applyLutToSavedJpeg(jpegFile);
+                    List<File> files = new ArrayList<>();
+                    if (rawFile.exists()) files.add(rawFile);
+                    if (jpegFile.exists()) files.add(jpegFile);
+                    if (callback != null) callback.onSuccess(files);
+                }
+
+                @Override
+                public void onError(@NonNull ImageCaptureException exception) {
+                    if (callback != null) callback.onError(exception);
+                }
+            });
+        } else {
+            File targetFile = (photoFormat == PhotoFormat.RAW && rawFile != null) ? rawFile : jpegFile;
+            if (targetFile == null) targetFile = (rawFile != null) ? rawFile : jpegFile;
+            final File finalTarget = targetFile;
+            ImageCapture.OutputFileOptions outputOptions = new ImageCapture.OutputFileOptions.Builder(targetFile).build();
+            imageCapture.takePicture(outputOptions, cameraExecutor, new ImageCapture.OnImageSavedCallback() {
+                @Override
+                public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
+                    if (photoFormat != PhotoFormat.RAW) {
+                        applyLutToSavedJpeg(finalTarget);
+                    }
+                    List<File> files = new ArrayList<>();
+                    if (finalTarget != null && finalTarget.exists()) files.add(finalTarget);
+                    if (callback != null) callback.onSuccess(files);
+                }
+
+                @Override
+                public void onError(@NonNull ImageCaptureException exception) {
+                    if (callback != null) callback.onError(exception);
+                }
+            });
+        }
+    }
+
+    private void applyLutToSavedJpeg(File jpegFile) {
+        if (jpegFile == null || !jpegFile.exists()) return;
+        if (currentFilmProfile == FilmSimulationProfile.ProfileType.NATURAL || currentLutIntensity <= 0.001f) {
+            return;
+        }
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inMutable = true;
+            Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(jpegFile.getAbsolutePath(), opts);
+            if (bitmap != null) {
+                FilmSimulationProfile.applyToBitmap(context, bitmap, currentFilmProfile, currentLutIntensity);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(jpegFile)) {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos);
+                    fos.flush();
+                }
+                bitmap.recycle();
+                Log.d("CameraController", "Baked 3D LUT " + currentFilmProfile + " into captured JPEG: " + jpegFile.getName());
+            }
+        } catch (Exception e) {
+            Log.e("CameraController", "Failed to apply 3D LUT to JPEG: " + e.getMessage());
+        }
     }
 
     public void takePhoto(File file, ImageCapture.OnImageSavedCallback callback) {
