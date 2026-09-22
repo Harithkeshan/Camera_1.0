@@ -4,6 +4,7 @@ import com.harithkeshan.procamera.R;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.view.Surface;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.RggbChannelVector;
@@ -143,6 +144,9 @@ public class CameraController {
     private CameraControl cameraControl;
     private CameraInfo cameraInfo;
     private ImageCapture imageCapture;
+    private VideoCapture<Recorder> currentVideoCapture;
+    private ImageAnalysis currentImageAnalysis;
+    private int currentTargetRotation = Surface.ROTATION_0;
     private int currentFlashMode = ImageCapture.FLASH_MODE_AUTO;
     private boolean isTorchActive = false;
     private boolean isFrontCamera = false;
@@ -631,11 +635,14 @@ public class CameraController {
                     } catch (Exception ignored) {}
                 }
 
+                videoCaptureBuilder.setTargetRotation(currentTargetRotation);
                 VideoCapture<Recorder> videoCapture = videoCaptureBuilder.build();
+                this.currentVideoCapture = videoCapture;
 
                 // ── Image Capture Setup (for Time-lapse & Photo captures) ──
                 ImageCapture.Builder imageCaptureBuilder = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setTargetRotation(currentTargetRotation)
                         .setFlashMode(currentFlashMode);
 
                 if (isPhotoMode && !isFrontCamera) {
@@ -664,13 +671,10 @@ public class CameraController {
 
                 // ── Image Analysis Setup ──
                 ImageAnalysis.Builder imageAnalysisBuilder = new ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST);
-                if (previewView != null && previewView.getDisplay() != null) {
-                    try {
-                        imageAnalysisBuilder.setTargetRotation(previewView.getDisplay().getRotation());
-                    } catch (Exception ignored) {}
-                }
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetRotation(currentTargetRotation);
                 ImageAnalysis imageAnalysis = imageAnalysisBuilder.build();
+                this.currentImageAnalysis = imageAnalysis;
 
                 if (bokehProcessor != null) {
                     bokehProcessor.setFrontCamera(isFrontCamera);
@@ -830,6 +834,29 @@ public class CameraController {
 
     public DeviceCapabilityManager getCapabilityManager() {
         return capabilityManager;
+    }
+
+    public void setTargetRotation(int rotation) {
+        this.currentTargetRotation = rotation;
+        if (this.imageCapture != null) {
+            try {
+                this.imageCapture.setTargetRotation(rotation);
+            } catch (Exception ignored) {}
+        }
+        if (this.currentVideoCapture != null) {
+            try {
+                this.currentVideoCapture.setTargetRotation(rotation);
+            } catch (Exception ignored) {}
+        }
+        if (this.currentImageAnalysis != null) {
+            try {
+                this.currentImageAnalysis.setTargetRotation(rotation);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public int getTargetRotation() {
+        return currentTargetRotation;
     }
 
     public void setVideoCodec(VideoCodec codec) {

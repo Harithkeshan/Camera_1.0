@@ -36,6 +36,7 @@ public class GuidelinesOverlayView extends View {
     private boolean showStraighten = false;
     private boolean showCenterMark = false;
     private float tiltAngle = 0f;
+    private float uiRotation = 0f;
 
     private int frameLineColor = Color.parseColor("#00FF66"); // Neon Green
     private float outerDimOpacity = 0.25f; // 25% look-around shade
@@ -143,6 +144,11 @@ public class GuidelinesOverlayView extends View {
     public void setTiltAngle(float angle) {
         this.tiltAngle = angle;
         if (showStraighten) invalidate();
+    }
+
+    public void setUiRotation(float rotation) {
+        this.uiRotation = rotation;
+        if (showStraighten || showCenterMark) invalidate();
     }
 
     @Override
@@ -424,9 +430,10 @@ public class GuidelinesOverlayView extends View {
         boolean isLevel = Math.abs(tiltAngle) < 1.0f;
         Paint paint = isLevel ? yellowPaint : gridPaint;
 
+        canvas.save();
+        canvas.rotate(uiRotation, cx, cy);
         canvas.drawLine(cx - lineWidth, cy, cx + lineWidth, cy, horizonPaint);
         
-        canvas.save();
         canvas.rotate(-tiltAngle, cx, cy);
         canvas.drawLine(cx - lineWidth, cy, cx + lineWidth, cy, paint);
         canvas.drawLine(cx, cy - 15f, cx, cy + 15f, paint);

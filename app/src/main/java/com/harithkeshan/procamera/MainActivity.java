@@ -160,6 +160,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private AudioVuMeterView audioVuMeterView;
     private AudioLevelMonitor audioLevelMonitor;
     private ExposureScopesView exposureScopesView;
+    private DeviceOrientationManager deviceOrientationManager;
+    private float currentUiRotation = 0f;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
     private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 101;
@@ -585,6 +587,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         qMenuController.setAudioDeviceManager(audioDeviceManager);
 
         sensorController = new SensorController(this, guidelinesOverlay);
+        deviceOrientationManager = new DeviceOrientationManager(this);
+        deviceOrientationManager.setListener((surfaceRotation, uiRotationDegrees) -> {
+            rotateUiElements(surfaceRotation, uiRotationDegrees);
+        });
+        deviceOrientationManager.enable();
 
         // Apply Initial / Saved Settings
         if (uiPanelController != null) {
@@ -2032,6 +2039,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             cameraController.setHdr10Bit(uiPanelController.isColorDepth10Bit());
         }
         cameraController.setCinemaMode(currentAppMode == QMenuController.Mode.CINEMA);
+        if (deviceOrientationManager != null) {
+            cameraController.setTargetRotation(deviceOrientationManager.getCurrentSurfaceRotation());
+        }
         if ("RAW+JPG".equals(currentPhotoFormat)) {
             cameraController.setPhotoFormat(CameraController.PhotoFormat.RAW_JPEG);
         } else if ("RAW".equals(currentPhotoFormat)) {
@@ -2041,6 +2051,76 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         }
         boolean isPhotoMode = (currentAppMode == QMenuController.Mode.PHOTO || currentAppMode == QMenuController.Mode.TIMELAPSE);
         cameraController.startCamera(isFrontCamera, quality, currentFps, isPhotoMode, currentStabilizationMode, true, false, false, 0, false, 100, 33333333L, -1.0f, 5500);
+    }
+
+    private void rotateUiElements(int surfaceRotation, float uiRotationDegrees) {
+        this.currentUiRotation = uiRotationDegrees;
+
+        // 1. Sync CameraX Use Cases (ImageCapture, VideoCapture, ImageAnalysis)
+        if (cameraController != null) {
+            cameraController.setTargetRotation(surfaceRotation);
+        }
+
+        // 2. Sync Guidelines Overlay / Horizon level
+        if (guidelinesOverlay != null) {
+            guidelinesOverlay.setUiRotation(uiRotationDegrees);
+        }
+
+        // 3. Sync QMenu tiles
+        if (qMenuController != null) {
+            qMenuController.setUiRotation(uiRotationDegrees);
+        }
+
+        // 4. Animate Top Status Bar
+        animateRotation(chipResFps, uiRotationDegrees);
+        animateRotation(tvTimer, uiRotationDegrees);
+        animateRotation(tvBatteryStorage, uiRotationDegrees);
+        animateRotation(btnSettings, uiRotationDegrees);
+
+        // 5. Animate Scopes & Audio VU meter
+        animateRotation(exposureScopesView, uiRotationDegrees);
+        animateRotation(audioVuMeterView, uiRotationDegrees);
+        animateRotation(tvSelfTimerCountdown, uiRotationDegrees);
+
+        // 6. Animate Zoom Buttons
+        animateRotation(btnZoom05, uiRotationDegrees);
+        animateRotation(btnZoom1, uiRotationDegrees);
+        animateRotation(btnZoom2, uiRotationDegrees);
+        animateRotation(btnZoom3, uiRotationDegrees);
+
+        // 7. Animate Pro Ribbon Chips
+        animateRotation(chipWB, uiRotationDegrees);
+        animateRotation(chipFocus, uiRotationDegrees);
+        animateRotation(chipShutter, uiRotationDegrees);
+        animateRotation(chipISO, uiRotationDegrees);
+        animateRotation(chipEV, uiRotationDegrees);
+        animateRotation(chipLens, uiRotationDegrees);
+
+        // 8. Animate Pro Wheel Bar
+        animateRotation(btnAutoToggle, uiRotationDegrees);
+
+        // 9. Animate Action Cluster Buttons
+        animateRotation(btnFn, uiRotationDegrees);
+        animateRotation(btnFlip, uiRotationDegrees);
+        animateRotation(btnGallery, uiRotationDegrees);
+
+        // 10. Animate Mode Carousel labels
+        animateRotation(tvModePhoto, uiRotationDegrees);
+        animateRotation(tvModeVideo, uiRotationDegrees);
+        animateRotation(tvModePro, uiRotationDegrees);
+        animateRotation(tvModeCinema, uiRotationDegrees);
+        animateRotation(tvModeSlowMo, uiRotationDegrees);
+        animateRotation(tvModeLapse, uiRotationDegrees);
+    }
+
+    private void animateRotation(View view, float targetRotation) {
+        if (view != null) {
+            view.animate()
+                    .rotation(targetRotation)
+                    .setDuration(240)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+                    .start();
+        }
     }
 
     @Override
@@ -2389,6 +2469,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     @Override
     protected void onResume() {
         super.onResume();
+        if (deviceOrientationManager != null) {
+            deviceOrientationManager.enable();
+        }
         if (sensorController != null) sensorController.startSensorListening();
         if (recordingController != null && !recordingController.isRecording()
                 && (timeLapseManager == null || !timeLapseManager.isRecording())) {
@@ -2405,6 +2488,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     @Override
     protected void onPause() {
         super.onPause();
+        if (deviceOrientationManager != null) {
+            deviceOrientationManager.disable();
+        }
         if (audioLevelMonitor != null) {
             audioLevelMonitor.stop();
         }

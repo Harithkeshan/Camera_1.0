@@ -68,6 +68,7 @@ public class QMenuController {
     private final OnSettingChangeListener listener;
 
     private Mode currentMode = Mode.VIDEO;
+    private float currentUiRotation = 0f;
     private final Map<Mode, List<TileConfig>> modeConfigurations = new HashMap<>();
 
     public QMenuController(Context context, View qmenuRootView, OnSettingChangeListener listener) {
@@ -512,6 +513,32 @@ public class QMenuController {
         return qmenuRootView.getVisibility() == View.VISIBLE;
     }
 
+    public void setUiRotation(float rotation) {
+        this.currentUiRotation = rotation;
+        if (viewPager == null) return;
+        for (int p = 0; p < viewPager.getChildCount(); p++) {
+            View child = viewPager.getChildAt(p);
+            if (child instanceof RecyclerView) {
+                RecyclerView rv = (RecyclerView) child;
+                for (int i = 0; i < rv.getChildCount(); i++) {
+                    View pageRoot = rv.getChildAt(i);
+                    GridLayout grid = pageRoot.findViewById(R.id.gridPageRoot);
+                    if (grid != null) {
+                        for (int t = 0; t < grid.getChildCount(); t++) {
+                            View tile = grid.getChildAt(t);
+                            View icon = tile.findViewById(R.id.tileIcon);
+                            View value = tile.findViewById(R.id.tileValue);
+                            View label = tile.findViewById(R.id.tileLabel);
+                            if (icon != null) icon.animate().rotation(rotation).setDuration(240).start();
+                            if (value != null) value.animate().rotation(rotation).setDuration(240).start();
+                            if (label != null) label.animate().rotation(rotation).setDuration(240).start();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     public void toggle() {
         if (isVisible()) {
             hide();
@@ -725,6 +752,10 @@ public class QMenuController {
                         icon.setImageResource(config.iconRes);
                         value.setText(config.currentValue);
                         label.setText(config.label);
+
+                        icon.setRotation(currentUiRotation);
+                        value.setRotation(currentUiRotation);
+                        label.setRotation(currentUiRotation);
 
                         GridLayout.LayoutParams params = new GridLayout.LayoutParams();
                         params.width = 0;
