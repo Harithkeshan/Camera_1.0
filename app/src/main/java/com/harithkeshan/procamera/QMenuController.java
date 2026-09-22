@@ -473,40 +473,33 @@ public class QMenuController {
         List<TileConfig> allTiles = modeConfigurations.get(newMode);
         if (allTiles == null) return;
 
-        // Split tiles into pages of 6 with hardware capability adaptation
-        List<TileConfig> page1Tiles = new ArrayList<>();
-        List<TileConfig> page2Tiles = new ArrayList<>();
-        List<TileConfig> page3Tiles = new ArrayList<>();
+        boolean isLandscape = (Math.abs(currentUiRotation) == 90f);
+        int columns = isLandscape ? 4 : 3;
+        int rows = 2;
+        int tilesPerPage = columns * rows;
 
-        for (int i = 0; i < allTiles.size(); i++) {
-            TileConfig adapted = adaptTileForCapabilities(allTiles.get(i));
-            if (i < 6) {
-                page1Tiles.add(adapted);
-            } else if (i < 12) {
-                page2Tiles.add(adapted);
-            } else {
-                page3Tiles.add(adapted);
-            }
+        if (viewPager != null) {
+            viewPager.setOrientation(isLandscape ? ViewPager2.ORIENTATION_VERTICAL : ViewPager2.ORIENTATION_HORIZONTAL);
         }
 
         List<List<TileConfig>> pages = new ArrayList<>();
-        pages.add(page1Tiles);
-        if (!page2Tiles.isEmpty()) {
-            pages.add(page2Tiles);
-            dotPage2.setVisibility(View.VISIBLE);
-        } else {
-            dotPage2.setVisibility(View.GONE);
+        for (int i = 0; i < allTiles.size(); i += tilesPerPage) {
+            int end = Math.min(i + tilesPerPage, allTiles.size());
+            List<TileConfig> page = new ArrayList<>();
+            for (int j = i; j < end; j++) {
+                page.add(adaptTileForCapabilities(allTiles.get(j)));
+            }
+            pages.add(page);
         }
 
-        if (!page3Tiles.isEmpty()) {
-            pages.add(page3Tiles);
-            if (dotPage3 != null) dotPage3.setVisibility(View.VISIBLE);
-        } else {
-            if (dotPage3 != null) dotPage3.setVisibility(View.GONE);
+        dotPage1.setVisibility(pages.size() >= 1 ? View.VISIBLE : View.GONE);
+        dotPage2.setVisibility(pages.size() >= 2 ? View.VISIBLE : View.GONE);
+        if (dotPage3 != null) {
+            dotPage3.setVisibility(pages.size() >= 3 ? View.VISIBLE : View.GONE);
         }
 
-        viewPager.setAdapter(new QMenuPagerAdapter(pages));
-        viewPager.setCurrentItem(Math.min(currentPage, pages.size() - 1), false);
+        viewPager.setAdapter(new QMenuPagerAdapter(pages, columns, rows, tilesPerPage));
+        viewPager.setCurrentItem(Math.min(currentPage, Math.max(0, pages.size() - 1)), false);
     }
 
     public boolean isVisible() {
@@ -514,7 +507,18 @@ public class QMenuController {
     }
 
     public void setUiRotation(float rotation) {
+        boolean wasLandscape = (Math.abs(this.currentUiRotation) == 90f);
+        boolean nowLandscape = (Math.abs(rotation) == 90f);
         this.currentUiRotation = rotation;
+
+        if (wasLandscape != nowLandscape) {
+            updateMode(this.currentMode);
+        } else {
+            animateTileRotation(rotation);
+        }
+    }
+
+    private void animateTileRotation(float rotation) {
         if (viewPager == null) return;
         for (int p = 0; p < viewPager.getChildCount(); p++) {
             View child = viewPager.getChildAt(p);
@@ -704,9 +708,15 @@ public class QMenuController {
     private class QMenuPagerAdapter extends RecyclerView.Adapter<QMenuPagerAdapter.PageViewHolder> {
 
         private final List<List<TileConfig>> pages;
+        private final int columns;
+        private final int rows;
+        private final int tilesPerPage;
 
-        public QMenuPagerAdapter(List<List<TileConfig>> pages) {
+        public QMenuPagerAdapter(List<List<TileConfig>> pages, int columns, int rows, int tilesPerPage) {
             this.pages = pages;
+            this.columns = columns;
+            this.rows = rows;
+            this.tilesPerPage = tilesPerPage;
         }
 
         @NonNull
@@ -736,11 +746,13 @@ public class QMenuController {
 
             public void bind(List<TileConfig> tiles) {
                 grid.removeAllViews();
+                grid.setColumnCount(columns);
+                grid.setRowCount(rows);
                 LayoutInflater inflater = LayoutInflater.from(context);
 
-                for (int i = 0; i < 6; i++) {
-                    int row = i / 3;
-                    int col = i % 3;
+                for (int i = 0; i < tilesPerPage; i++) {
+                    int row = i / columns;
+                    int col = i % columns;
 
                     if (i < tiles.size()) {
                         TileConfig config = tiles.get(i);
@@ -771,7 +783,7 @@ public class QMenuController {
                         });
                         grid.addView(tileView);
                     } else {
-                        // Invisible placeholder view to preserve exact 2x3 grid proportions on Page 2
+                        // Invisible placeholder view to preserve exact grid proportions on last page
                         View emptyView = new View(context);
                         GridLayout.LayoutParams params = new GridLayout.LayoutParams();
                         params.width = 0;

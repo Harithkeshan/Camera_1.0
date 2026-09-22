@@ -24,6 +24,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -162,6 +163,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private ExposureScopesView exposureScopesView;
     private DeviceOrientationManager deviceOrientationManager;
     private float currentUiRotation = 0f;
+    private View statusBar;
+    private View modeOrWheelContainer;
+    private View bottomDeck;
 
     private static final int PERMISSION_REQUEST_CODE = 100;
     private static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 101;
@@ -372,6 +376,9 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
             });
         }
+        statusBar = findViewById(R.id.statusBar);
+        modeOrWheelContainer = findViewById(R.id.modeOrWheelContainer);
+        bottomDeck = findViewById(R.id.bottomDeck);
     }
 
     private void initControllers() {
@@ -2055,6 +2062,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
     private void rotateUiElements(int surfaceRotation, float uiRotationDegrees) {
         this.currentUiRotation = uiRotationDegrees;
+        boolean isLandscape = (uiRotationDegrees == 90f || uiRotationDegrees == -90f);
 
         // 1. Sync CameraX Use Cases (ImageCapture, VideoCapture, ImageAnalysis)
         if (cameraController != null) {
@@ -2066,29 +2074,65 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             guidelinesOverlay.setUiRotation(uiRotationDegrees);
         }
 
-        // 3. Sync QMenu tiles
+        // 3. Sync QMenu tiles & orientation adaptation
         if (qMenuController != null) {
             qMenuController.setUiRotation(uiRotationDegrees);
         }
 
-        // 4. Animate Top Status Bar
+        // 4. Sync Settings Dialog rotation
+        if (uiPanelController != null) {
+            uiPanelController.setUiRotation(uiRotationDegrees);
+        }
+
+        // 5. Dynamic Container Resizing
+        // Status bar: 52dp (portrait) -> 68dp (landscape)
+        if (statusBar != null) {
+            animateHeight(statusBar, isLandscape ? dpToPx(68) : dpToPx(52));
+        }
+
+        // Mode bar container: 48dp -> 72dp in landscape, top margin 8dp -> 0dp
+        if (modeOrWheelContainer != null) {
+            animateHeight(modeOrWheelContainer, isLandscape ? dpToPx(72) : dpToPx(48));
+            if (modeOrWheelContainer.getLayoutParams() instanceof androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) {
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams lp =
+                        (androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) modeOrWheelContainer.getLayoutParams();
+                int targetMargin = isLandscape ? 0 : dpToPx(8);
+                if (lp.topMargin != targetMargin) {
+                    lp.topMargin = targetMargin;
+                    modeOrWheelContainer.setLayoutParams(lp);
+                }
+            }
+        }
+
+        // Pro Ribbon: 48dp -> 64dp in landscape
+        if (proControlsRibbon != null) {
+            animateHeight(proControlsRibbon, isLandscape ? dpToPx(64) : dpToPx(48));
+        }
+
+        // Bottom Deck: tighten gap in landscape
+        if (bottomDeck != null) {
+            int padBottom = isLandscape ? dpToPx(8) : dpToPx(0);
+            bottomDeck.setPadding(bottomDeck.getPaddingLeft(), bottomDeck.getPaddingTop(), bottomDeck.getPaddingRight(), padBottom);
+        }
+
+        // 6. Animate Top Status Bar
         animateRotation(chipResFps, uiRotationDegrees);
         animateRotation(tvTimer, uiRotationDegrees);
         animateRotation(tvBatteryStorage, uiRotationDegrees);
         animateRotation(btnSettings, uiRotationDegrees);
 
-        // 5. Animate Scopes & Audio VU meter
+        // 7. Animate Scopes & Audio VU meter
         animateRotation(exposureScopesView, uiRotationDegrees);
         animateRotation(audioVuMeterView, uiRotationDegrees);
         animateRotation(tvSelfTimerCountdown, uiRotationDegrees);
 
-        // 6. Animate Zoom Buttons
+        // 8. Animate Zoom Buttons
         animateRotation(btnZoom05, uiRotationDegrees);
         animateRotation(btnZoom1, uiRotationDegrees);
         animateRotation(btnZoom2, uiRotationDegrees);
         animateRotation(btnZoom3, uiRotationDegrees);
 
-        // 7. Animate Pro Ribbon Chips
+        // 9. Animate Pro Ribbon Chips
         animateRotation(chipWB, uiRotationDegrees);
         animateRotation(chipFocus, uiRotationDegrees);
         animateRotation(chipShutter, uiRotationDegrees);
@@ -2096,15 +2140,15 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         animateRotation(chipEV, uiRotationDegrees);
         animateRotation(chipLens, uiRotationDegrees);
 
-        // 8. Animate Pro Wheel Bar
+        // 10. Animate Pro Wheel Bar
         animateRotation(btnAutoToggle, uiRotationDegrees);
 
-        // 9. Animate Action Cluster Buttons
+        // 11. Animate Action Cluster Buttons
         animateRotation(btnFn, uiRotationDegrees);
         animateRotation(btnFlip, uiRotationDegrees);
         animateRotation(btnGallery, uiRotationDegrees);
 
-        // 10. Animate Mode Carousel labels
+        // 12. Animate Mode Carousel labels
         animateRotation(tvModePhoto, uiRotationDegrees);
         animateRotation(tvModeVideo, uiRotationDegrees);
         animateRotation(tvModePro, uiRotationDegrees);
@@ -2121,6 +2165,34 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
                     .start();
         }
+    }
+
+    private void animateHeight(View view, int targetHeight) {
+        if (view == null) return;
+        int currentHeight = view.getHeight();
+        if (currentHeight == targetHeight || currentHeight <= 0) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null) {
+                params.height = targetHeight;
+                view.setLayoutParams(params);
+            }
+            return;
+        }
+        android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofInt(currentHeight, targetHeight);
+        anim.setDuration(240);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+        anim.addUpdateListener(animation -> {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null) {
+                params.height = (int) animation.getAnimatedValue();
+                view.setLayoutParams(params);
+            }
+        });
+        anim.start();
+    }
+
+    private int dpToPx(int dp) {
+        return (int) (dp * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     @Override

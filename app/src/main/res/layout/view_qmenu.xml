@@ -5,6 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:background="@drawable/bg_qmenu_glass"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"

@@ -1,5 +1,6 @@
 package com.harithkeshan.procamera;
 
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -8,10 +9,12 @@ import android.graphics.drawable.ColorDrawable;
 import android.transition.TransitionManager;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -128,63 +131,103 @@ public class UiPanelController {
         }
     }
 
+    private float currentUiRotation = 0f;
+
+    public void setUiRotation(float rotation) {
+        this.currentUiRotation = rotation;
+    }
+
     public void showDeepSettingsDialog() {
-        BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context, R.style.TransparentBottomSheetDialog);
+        boolean isLandscape = (Math.abs(currentUiRotation) == 90f);
+        Dialog dialog;
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_deep_settings, null);
-        bottomSheetDialog.setContentView(dialogView);
-
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
-        int screenHeight = displayMetrics.heightPixels;
 
-        View bottomSheetInternal = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-        if (bottomSheetInternal != null) {
-            bottomSheetInternal.setBackground(new ColorDrawable(Color.TRANSPARENT));
-            ViewGroup.LayoutParams layoutParams = bottomSheetInternal.getLayoutParams();
-            layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            bottomSheetInternal.setLayoutParams(layoutParams);
+        if (isLandscape) {
+            dialog = new Dialog(context, R.style.TransparentBottomSheetDialog);
+            dialog.setContentView(dialogView);
 
-            BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheetInternal);
-            
-            // 2-Stage Sheet: Stage 1 = 60% Screen Height, Stage 2 = Full Screen (95%)
-            int initialPeekHeight = (int) (screenHeight * 0.60f);
-            behavior.setPeekHeight(initialPeekHeight, true);
-            behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
-            behavior.setFitToContents(false);
-            behavior.setExpandedOffset((int) (screenHeight * 0.05f)); // 5% top margin for edge-to-edge feel
-            behavior.setHideable(true);
-            behavior.setSkipCollapsed(false);
+            int portraitWidth = Math.min(displayMetrics.widthPixels, displayMetrics.heightPixels);
+            int visualWidth = Math.min(portraitWidth, dpToPx(380));
+            int visualHeight = (int) (portraitWidth * 0.88f);
 
-            // Drag handle touch helper for intuitive Up/Down gesture swipes
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                window.setGravity(Gravity.CENTER);
+            }
+
+            ViewGroup.LayoutParams lp = dialogView.getLayoutParams();
+            if (lp == null) {
+                lp = new ViewGroup.LayoutParams(visualHeight, visualWidth);
+            } else {
+                lp.width = visualHeight;
+                lp.height = visualWidth;
+            }
+            dialogView.setLayoutParams(lp);
+            dialogView.setRotation(currentUiRotation);
+
             View dragHandleContainer = dialogView.findViewById(R.id.dragHandleContainer);
             if (dragHandleContainer != null) {
-                dragHandleContainer.setOnTouchListener(new View.OnTouchListener() {
-                    private float startY;
-                    @Override
-                    public boolean onTouch(View v, MotionEvent event) {
-                        switch (event.getAction()) {
-                            case MotionEvent.ACTION_DOWN:
-                                startY = event.getRawY();
-                                return true;
-                            case MotionEvent.ACTION_UP:
-                                float deltaY = event.getRawY() - startY;
-                                if (deltaY < -60) {
-                                    // Swiped Up -> Expand to Full Screen
-                                    behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+                dragHandleContainer.setVisibility(View.GONE);
+            }
+        } else {
+            BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context, R.style.TransparentBottomSheetDialog);
+            bottomSheetDialog.setContentView(dialogView);
+            dialog = bottomSheetDialog;
+
+            int screenHeight = displayMetrics.heightPixels;
+            View bottomSheetInternal = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (bottomSheetInternal != null) {
+                bottomSheetInternal.setBackground(new ColorDrawable(Color.TRANSPARENT));
+                ViewGroup.LayoutParams layoutParams = bottomSheetInternal.getLayoutParams();
+                layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                bottomSheetInternal.setLayoutParams(layoutParams);
+
+                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheetInternal);
+
+                // 2-Stage Sheet: Stage 1 = 60% Screen Height, Stage 2 = Full Screen (95%)
+                int initialPeekHeight = (int) (screenHeight * 0.60f);
+                behavior.setPeekHeight(initialPeekHeight, true);
+                behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+                behavior.setFitToContents(false);
+                behavior.setExpandedOffset((int) (screenHeight * 0.05f)); // 5% top margin for edge-to-edge feel
+                behavior.setHideable(true);
+                behavior.setSkipCollapsed(false);
+
+                // Drag handle touch helper for intuitive Up/Down gesture swipes
+                View dragHandleContainer = dialogView.findViewById(R.id.dragHandleContainer);
+                if (dragHandleContainer != null) {
+                    dragHandleContainer.setOnTouchListener(new View.OnTouchListener() {
+                        private float startY;
+                        @Override
+                        public boolean onTouch(View v, MotionEvent event) {
+                            switch (event.getAction()) {
+                                case MotionEvent.ACTION_DOWN:
+                                    startY = event.getRawY();
                                     return true;
-                                } else if (deltaY > 60) {
-                                    // Swiped Down
-                                    if (behavior.getState() == BottomSheetBehavior.STATE_EXPANDED) {
-                                        behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
-                                    } else {
-                                        bottomSheetDialog.dismiss();
+                                case MotionEvent.ACTION_UP:
+                                    float deltaY = event.getRawY() - startY;
+                                    if (deltaY < -60) {
+                                        // Swiped Up -> Expand to Full Screen
+                                        behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+                                        return true;
+                                    } else if (deltaY > 60) {
+                                        // Swiped Down
+                                        if (behavior.getState() == BottomSheetBehavior.STATE_EXPANDED) {
+                                            behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+                                        } else {
+                                            bottomSheetDialog.dismiss();
+                                        }
+                                        return true;
                                     }
                                     return true;
-                                }
-                                return true;
+                            }
+                            return false;
                         }
-                        return false;
-                    }
-                });
+                    });
+                }
             }
         }
 
@@ -454,7 +497,7 @@ public class UiPanelController {
                 }
         );
 
-        bottomSheetDialog.show();
+        dialog.show();
     }
 
     private void setupExpandableRow(
