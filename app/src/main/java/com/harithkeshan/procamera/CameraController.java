@@ -572,7 +572,7 @@ public class CameraController {
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
                 // ── Video Capture Setup ──
-                Quality baseQuality = isFrontCamera ? Quality.FHD : (targetQuality != null ? targetQuality : Quality.FHD);
+                Quality baseQuality = (targetQuality != null) ? targetQuality : Quality.FHD;
                 QualitySelector qualitySelector = QualitySelector.from(baseQuality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD));
 
                 Recorder.Builder recorderBuilder = new Recorder.Builder()
@@ -587,14 +587,23 @@ public class CameraController {
                     try {
                         videoCaptureBuilder.setDynamicRange(DynamicRange.HLG_10_BIT);
                         Log.d("CameraController", "10-bit HLG HDR enabled (HEVC)");
+                        // ImageAnalysis always provides 8-bit YUV, but in 10-bit mode the capture
+                        // session is configured for a 10-bit pipeline.  Some HALs do still deliver
+                        // 8-bit analysis frames, but others silently drop them or provide garbage.
+                        // We surface a clear message so the user understands the limitation.
+                        exposureScopesProcessor.setUnavailable("Not available\nin 10-bit mode");
                     } catch (Exception e) {
                         Log.w("CameraController", "HLG 10-bit not supported, falling back to SDR", e);
                         this.isHdr10Bit = false;
+                        exposureScopesProcessor.clearUnavailable();
                     }
                 } else if (videoCodec == VideoCodec.HEVC && !isHdr10Bit) {
                     try {
                         videoCaptureBuilder.setDynamicRange(DynamicRange.SDR);
                     } catch (Exception ignored) {}
+                    exposureScopesProcessor.clearUnavailable();
+                } else {
+                    exposureScopesProcessor.clearUnavailable();
                 }
 
                 if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
@@ -671,6 +680,7 @@ public class CameraController {
 
                 // ── Image Analysis Setup ──
                 ImageAnalysis.Builder imageAnalysisBuilder = new ImageAnalysis.Builder()
+                        .setTargetResolution(new android.util.Size(640, 480))
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setTargetRotation(currentTargetRotation);
                 ImageAnalysis imageAnalysis = imageAnalysisBuilder.build();
@@ -687,6 +697,9 @@ public class CameraController {
                 }
                 if (faceDetectionAnalyzer != null) {
                     faceDetectionAnalyzer.setFrontCamera(isFrontCamera);
+                }
+                if (surfaceProcessor != null) {
+                    surfaceProcessor.setFrontCamera(isFrontCamera);
                 }
 
                 if (fps <= 60) {
@@ -710,8 +723,13 @@ public class CameraController {
                     });
                 }
 
+                boolean shouldUseEffect = (fps <= 60);
+                if (shouldUseEffect) {
+                    initCinematicEffect();
+                }
+
                 cameraProvider.unbindAll();
-                Camera camera;
+                Camera camera = null;
                 try {
                     if (fps > 60) {
                         // High-speed / Slo-Mo mode: Camera2 HALs restrict high-framerate sessions to 2 streams (preview + video).
@@ -719,7 +737,6 @@ public class CameraController {
                         camera = cameraProvider.bindToLifecycle(
                                 lifecycleOwner, cameraSelector, preview, videoCapture);
                     } else {
-                        initCinematicEffect();
                         androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
                                 .addUseCase(preview);
                         if (isPhotoMode) {
@@ -728,30 +745,45 @@ public class CameraController {
                             groupBuilder.addUseCase(videoCapture);
                         }
                         groupBuilder.addUseCase(imageAnalysis);
-                        if (cinematicCameraEffect != null) {
+                        if (shouldUseEffect && cinematicCameraEffect != null) {
                             groupBuilder.addEffect(cinematicCameraEffect);
                         }
                         camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
                     }
                 } catch (Exception bindEx) {
-                    Log.w("CameraController", "Concurrent 3-stream bind failed, falling back to 2 streams: " + bindEx.getMessage());
+                    Log.w("CameraController", "Tier 1 bind failed (3-stream / effect): " + bindEx.getMessage());
                     cameraProvider.unbindAll();
-                    if (fps > 60) {
-                        camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner, cameraSelector, preview, videoCapture);
-                    } else {
-                        initCinematicEffect();
-                        androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
-                                .addUseCase(preview);
-                        if (isPhotoMode) {
-                            groupBuilder.addUseCase(this.imageCapture);
+                    try {
+                        if (fps > 60) {
+                            camera = cameraProvider.bindToLifecycle(
+                                    lifecycleOwner, cameraSelector, preview, videoCapture);
                         } else {
-                            groupBuilder.addUseCase(videoCapture);
+                            androidx.camera.core.UseCaseGroup.Builder groupBuilder = new androidx.camera.core.UseCaseGroup.Builder()
+                                    .addUseCase(preview);
+                            if (isPhotoMode) {
+                                groupBuilder.addUseCase(this.imageCapture);
+                            } else {
+                                groupBuilder.addUseCase(videoCapture);
+                            }
+                            if (shouldUseEffect && cinematicCameraEffect != null) {
+                                groupBuilder.addEffect(cinematicCameraEffect);
+                            }
+                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
                         }
-                        if (cinematicCameraEffect != null) {
-                            groupBuilder.addEffect(cinematicCameraEffect);
+                    } catch (Exception t2Ex) {
+                        Log.w("CameraController", "Tier 2 bind failed, falling back to pure native streams without effect: " + t2Ex.getMessage());
+                        cameraProvider.unbindAll();
+                        try {
+                            if (isPhotoMode) {
+                                camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, this.imageCapture);
+                            } else {
+                                camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, videoCapture);
+                            }
+                        } catch (Exception t3Ex) {
+                            Log.w("CameraController", "Tier 3 bind failed, falling back to Preview baseline: " + t3Ex.getMessage());
+                            cameraProvider.unbindAll();
+                            camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview);
                         }
-                        camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, groupBuilder.build());
                     }
                 }
                 

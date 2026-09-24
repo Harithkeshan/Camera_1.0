@@ -64,7 +64,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
     private FaceOverlayView faceOverlay;
     private CinematicBokehOverlayView bokehOverlay;
     private GuidelinesOverlayView guidelinesOverlay;
-    private CinematicLutOverlayView lutOverlay;
     private FocusPeakingOverlayView focusPeakingOverlay;
     private ZebraStripesOverlayView zebraStripesOverlay;
     private FocusIndicatorView focusIndicatorView;
@@ -286,10 +285,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         faceOverlay = findViewById(R.id.faceOverlay);
         bokehOverlay = findViewById(R.id.bokehOverlay);
         guidelinesOverlay = findViewById(R.id.guidelinesOverlay);
-        lutOverlay = findViewById(R.id.lutOverlay);
-        if (lutOverlay != null && previewView != null) {
-            lutOverlay.setTargetPreviewView(previewView);
-        }
         focusPeakingOverlay = findViewById(R.id.focusPeakingOverlay);
         zebraStripesOverlay = findViewById(R.id.zebraStripesOverlay);
         focusIndicatorView = findViewById(R.id.focusIndicatorView);
@@ -409,7 +404,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 runOnUiThread(() -> {
                     btnRecord.setImageResource(R.drawable.ic_rec_stop);
                     btnGallery.setImageResource(R.drawable.ic_rec_pause);
-                    if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
+                    // Keep tvBatteryStorage visible
+                    if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.VISIBLE);
                     tvTimer.setVisibility(View.VISIBLE);
                     startTimer();
                 });
@@ -569,9 +565,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (cameraController != null) {
                     cameraController.setFilmProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
                 }
-                if (lutOverlay != null) {
-                    lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
-                }
                 if (qMenuController != null) {
                     qMenuController.updateTileValue(currentAppMode, "lut", "Natural");
                 }
@@ -618,9 +611,22 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 guidelinesOverlay.setOuterDimOpacity(uiPanelController.getCurrentDim());
             }
         }
+        
+        syncAllQMenuSettings(currentAppMode);
     }
 
     private void setupListeners() {
+        // Settings Dialog Toggle
+        if (btnSettings != null) {
+            btnSettings.setOnClickListener(v -> {
+                HapticFeedbackManager.getInstance(this).performDialTick(v);
+                if (cameraController != null && cameraController.getCapabilityManager() != null) {
+                    uiPanelController.setCapabilityManager(cameraController.getCapabilityManager());
+                }
+                uiPanelController.showDeepSettingsDialog();
+            });
+        }
+
         // Fn Quick Menu Toggle
         btnFn.setOnClickListener(v -> {
             HapticFeedbackManager.getInstance(this).performDialTick(v);
@@ -880,6 +886,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         this.currentAppMode = mode;
         if (qMenuController != null) {
             qMenuController.updateMode(mode);
+            syncAllQMenuSettings(mode);
             QMenuController.TileConfig faceAfConfig = qMenuController.getTile(mode, "face_af");
             if (faceAfConfig != null && faceDetectionAnalyzer != null && faceOverlay != null) {
                 if (faceAfConfig.currentValue.contains("OFF") || faceAfConfig.currentValue.contains("Center")) {
@@ -1258,9 +1265,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             if (bokehOverlay != null) {
                 bokehOverlay.clear();
             }
-            if (lutOverlay != null && mode != QMenuController.Mode.PRO) {
-                lutOverlay.setProfile(FilmSimulationProfile.ProfileType.NATURAL, 1.0f);
-            }
         }
 
         if (recordingController != null && !recordingController.isRecording()
@@ -1321,9 +1325,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             String lutName = FilmSimulationProfile.getCustomLutName();
             if (cameraController != null) {
                 cameraController.setFilmProfile(FilmSimulationProfile.ProfileType.CUSTOM, 1.0f);
-            }
-            if (lutOverlay != null) {
-                lutOverlay.setProfile(FilmSimulationProfile.ProfileType.CUSTOM, 1.0f);
             }
             if (uiPanelController != null) {
                 uiPanelController.updateCustomLutDisplay(lutName);
@@ -1616,9 +1617,6 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 if (cameraController != null) {
                     cameraController.setFilmProfile(chosenProfile, 1.0f);
                 }
-                if (lutOverlay != null) {
-                    lutOverlay.setProfile(chosenProfile, 1.0f);
-                }
                 break;
             case "aperture":
                 if (cinematicBokehProcessor != null) {
@@ -1721,6 +1719,17 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     exposureScopesView.setScopeMode(newValue);
                 }
                 break;
+        }
+    }
+
+    private void syncAllQMenuSettings(QMenuController.Mode mode) {
+        if (qMenuController != null) {
+            java.util.List<QMenuController.TileConfig> tiles = qMenuController.getTilesForMode(mode);
+            if (tiles != null) {
+                for (QMenuController.TileConfig tile : tiles) {
+                    applyQMenuSetting(tile.id, tile.currentValue);
+                }
+            }
         }
     }
 
@@ -1977,9 +1986,11 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                         btnZoom3.setVisibility(capabilities.getMaxZoomRatio() >= 3.0f ? View.VISIBLE : View.GONE);
                     }
 
-                    // Fallback resolution if 4K is selected on non-4K sensor
+                    // Fallback resolution if selected resolution is unsupported by current sensor
                     if (currentResolution.contains("4K") && !capabilities.is4kSupported()) {
-                        currentResolution = "1080p FHD";
+                        currentResolution = capabilities.is1080pSupported() ? "1080p FHD" : "720p HD";
+                    } else if (currentResolution.contains("1080") && !capabilities.is1080pSupported()) {
+                        currentResolution = "720p HD";
                     }
                     updateHudChip();
                 });
@@ -1987,8 +1998,13 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
             @Override
             public void onCameraError(Exception e) {
+                Log.e("MainActivity", "Camera Error: ", e);
                 runOnUiThread(() -> {
-                    Toast.makeText(MainActivity.this, "Camera Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    String msg = e.getMessage();
+                    if (msg == null || msg.contains("CameraUseCaseAdapter") || msg.contains("CameraException") || msg.contains("surface combination")) {
+                        msg = "Camera stream adjusted for current lens";
+                    }
+                    Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
                     if (isSwitchingCamera) {
                         isSwitchingCamera = false;
                         if (btnFlip != null) btnFlip.setEnabled(true);
@@ -2076,7 +2092,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
         // 3. Sync QMenu tiles & orientation adaptation
         if (qMenuController != null) {
-            qMenuController.setUiRotation(uiRotationDegrees);
+            // Q-Menu rotation has been fully removed as requested by the user.
         }
 
         // 4. Sync Settings Dialog rotation
@@ -2122,8 +2138,19 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         animateRotation(btnSettings, uiRotationDegrees);
 
         // 7. Animate Scopes & Audio VU meter
+        if (exposureScopesView != null && exposureScopesView.getLayoutParams() instanceof androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) {
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams scopeParams =
+                    (androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) exposureScopesView.getLayoutParams();
+            if (isLandscape) {
+                scopeParams.topMargin = dpToPx(28); // to compensate for 120x64 rotation pivot
+                scopeParams.leftMargin = dpToPx(28);
+            } else {
+                scopeParams.topMargin = dpToPx(8);
+                scopeParams.leftMargin = dpToPx(8);
+            }
+            exposureScopesView.setLayoutParams(scopeParams);
+        }
         animateRotation(exposureScopesView, uiRotationDegrees);
-        animateRotation(audioVuMeterView, uiRotationDegrees);
         animateRotation(tvSelfTimerCountdown, uiRotationDegrees);
 
         // 8. Animate Zoom Buttons
@@ -2155,6 +2182,12 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         animateRotation(tvModeCinema, uiRotationDegrees);
         animateRotation(tvModeSlowMo, uiRotationDegrees);
         animateRotation(tvModeLapse, uiRotationDegrees);
+        
+        // Audio meter: Keep the bars vertical physically, but rotate the text L and R.
+        if (audioVuMeterView != null) {
+            audioVuMeterView.setHorizontal(false); 
+            audioVuMeterView.setTextRotation(uiRotationDegrees);
+        }
     }
 
     private void animateRotation(View view, float targetRotation) {
@@ -2203,7 +2236,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
         runOnUiThread(() -> {
             btnRecord.setImageResource(R.drawable.ic_rec_stop);
             btnGallery.setImageResource(R.drawable.ic_rec_pause);
-            if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
+            // Keep tvBatteryStorage visible
             tvTimer.setVisibility(View.VISIBLE);
             startTimer();
         });
@@ -2353,7 +2386,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
 
     private void startTimelapseTimer() {
         secondsElapsed = 0;
-        if (tvBatteryStorage != null) tvBatteryStorage.setVisibility(View.GONE);
+        // Keep tvBatteryStorage visible
         if (tvTimer != null) {
             tvTimer.setVisibility(View.VISIBLE);
             updateTimelapseHudTimer(0);
@@ -2394,7 +2427,7 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
             progressStr = String.format(Locale.US, "%02d:%02ds", vidMins, vidSecs);
         }
 
-        tvTimer.setText(String.format(Locale.US, "🔴 %s · %s", elapsedStr, progressStr));
+        tvTimer.setText(String.format(Locale.US, "%s · %s", elapsedStr, progressStr));
     }
 
     private void stopTimelapseTimer() {

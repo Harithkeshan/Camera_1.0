@@ -34,7 +34,7 @@
             android:id="@+id/tvTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🔴 00:00:00"
+            android:text="00:00"
             android:textColor="@color/brand_orange_primary"
             android:textSize="13sp"
             android:textStyle="bold"
@@ -97,11 +97,6 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone" />
-
-        <com.harithkeshan.procamera.CinematicLutOverlayView
-            android:id="@+id/lutOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
 
         <com.harithkeshan.procamera.CinematicBokehOverlayView
             android:id="@+id/bokehOverlay"

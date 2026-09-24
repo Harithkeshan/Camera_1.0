@@ -148,10 +148,33 @@ public class AudioVuMeterView extends View {
         postInvalidateOnAnimation();
     }
 
+    private boolean isHorizontal = false;
+
+    public void setHorizontal(boolean horizontal) {
+        if (this.isHorizontal != horizontal) {
+            this.isHorizontal = horizontal;
+            requestLayout();
+            invalidate();
+        }
+    }
+
+    public boolean isHorizontal() {
+        return isHorizontal;
+    }
+
+    private float textRotation = 0f;
+
+    public void setTextRotation(float rotation) {
+        if (this.textRotation != rotation) {
+            this.textRotation = rotation;
+            invalidate();
+        }
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int desiredWidth = (int) dpToPx(38f);
-        int desiredHeight = (int) dpToPx(130f);
+        int desiredWidth = isHorizontal ? (int) dpToPx(130f) : (int) dpToPx(38f);
+        int desiredHeight = isHorizontal ? (int) dpToPx(32f) : (int) dpToPx(130f);
         setMeasuredDimension(
                 resolveSize(desiredWidth, widthMeasureSpec),
                 resolveSize(desiredHeight, heightMeasureSpec)
@@ -165,6 +188,11 @@ public class AudioVuMeterView extends View {
         float w = getWidth();
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
+
+        if (isHorizontal) {
+            drawHorizontalMeter(canvas, w, h);
+            return;
+        }
 
         // 1. Draw rounded background pill
         float cornerRadius = dpToPx(6f);
@@ -215,7 +243,10 @@ public class AudioVuMeterView extends View {
             }
             dbStr = (dbInt > 0 ? "+" : "") + dbInt;
         }
+        canvas.save();
+        canvas.rotate(textRotation, centerX, dbTextY - dpToPx(3f));
         canvas.drawText(dbStr, centerX, dbTextY, dbTextPaint);
+        canvas.restore();
 
         // 4. Middle Section: Dual Vertical Bar Columns (L and R)
         float topY = dpToPx(18f);
@@ -238,8 +269,15 @@ public class AudioVuMeterView extends View {
 
         // 5. Bottom Section: "L" and "R" Channel Labels
         float labelY = h - dpToPx(5f);
+        canvas.save();
+        canvas.rotate(textRotation, colL_X + (segW / 2f), labelY - dpToPx(3f));
         canvas.drawText("L", colL_X + (segW / 2f), labelY, labelPaint);
+        canvas.restore();
+
+        canvas.save();
+        canvas.rotate(textRotation, colR_X + (segW / 2f), labelY - dpToPx(3f));
         canvas.drawText("R", colR_X + (segW / 2f), labelY, labelPaint);
+        canvas.restore();
 
         // Animate decay smoothly if levels are dropping
         if (currentLevelL > 0.01f || currentLevelR > 0.01f || peakLevelL > 0.01f || peakLevelR > 0.01f) {
@@ -289,6 +327,114 @@ public class AudioVuMeterView extends View {
             float peakBottom = bottomY - (peakSeg * (segH + segGap));
             float peakTop = peakBottom - dpToPx(1.5f);
             canvas.drawRect(leftX, peakTop, rightX, peakBottom, peakPaint);
+        }
+    }
+
+    private void drawHorizontalMeter(Canvas canvas, float w, float h) {
+        float cornerRadius = dpToPx(6f);
+        bgRect.set(0, 0, w, h);
+        canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, bgPaint);
+        canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, borderPaint);
+
+        // Ballistics update
+        if (targetLevelL > currentLevelL) currentLevelL = targetLevelL;
+        else currentLevelL = Math.max(0f, currentLevelL - DECAY_RATE);
+
+        if (targetLevelR > currentLevelR) currentLevelR = targetLevelR;
+        else currentLevelR = Math.max(0f, currentLevelR - DECAY_RATE);
+
+        long now = System.currentTimeMillis();
+        if (now - peakHoldTimeL > 700) peakLevelL = Math.max(0f, peakLevelL - 0.04f);
+        if (now - peakHoldTimeR > 700) peakLevelR = Math.max(0f, peakLevelR - 0.04f);
+
+        // 1. Channel Labels on the left
+        float labelX = dpToPx(9.5f);
+        float labelY_L = dpToPx(12f);
+        float labelY_R = dpToPx(24f);
+        canvas.drawText("L", labelX, labelY_L, labelPaint);
+        canvas.drawText("R", labelX, labelY_R, labelPaint);
+
+        // 2. dB Text Readout on the right
+        float dbTextX = w - dpToPx(15f);
+        float dbTextY = h / 2f + dpToPx(3.5f);
+        String dbStr;
+        if (isMuted) {
+            dbTextPaint.setColor(Color.parseColor("#FF6B6B"));
+            dbStr = "MUTE";
+        } else if (currentDb <= -55f) {
+            dbTextPaint.setColor(Color.parseColor("#66FFFFFF"));
+            dbStr = "-∞";
+        } else {
+            int dbInt = Math.round(currentDb);
+            if (dbInt >= -3) {
+                dbTextPaint.setColor(COLOR_CLIP);
+            } else if (dbInt >= -12) {
+                dbTextPaint.setColor(COLOR_WARN);
+            } else {
+                dbTextPaint.setColor(Color.parseColor("#E6EDF3"));
+            }
+            dbStr = (dbInt > 0 ? "+" : "") + dbInt;
+        }
+        canvas.drawText(dbStr, dbTextX, dbTextY, dbTextPaint);
+
+        // 3. Middle Section: Dual Horizontal Bar Rows (L on top, R on bottom)
+        float startX = dpToPx(18f);
+        float endX = w - dpToPx(32f);
+        float meterW = endX - startX;
+
+        float segGap = dpToPx(1.6f);
+        float totalGaps = (NUM_SEGMENTS - 1) * segGap;
+        float segW = (meterW - totalGaps) / NUM_SEGMENTS;
+        float segH = dpToPx(6.5f);
+
+        float rowL_Y = dpToPx(6f);
+        float rowR_Y = dpToPx(17.5f);
+
+        drawHorizontalRow(canvas, startX, segW, segH, segGap, rowL_Y, currentLevelL, peakLevelL);
+        drawHorizontalRow(canvas, startX, segW, segH, segGap, rowR_Y, currentLevelR, peakLevelR);
+
+        if (currentLevelL > 0.01f || currentLevelR > 0.01f || peakLevelL > 0.01f || peakLevelR > 0.01f) {
+            postInvalidateOnAnimation();
+        }
+    }
+
+    private void drawHorizontalRow(Canvas canvas, float startX, float segW, float segH, float segGap,
+                                   float topY, float level, float peak) {
+        float activeSegments = level * NUM_SEGMENTS;
+        float bottomY = topY + segH;
+
+        for (int i = 0; i < NUM_SEGMENTS; i++) {
+            float segLeft = startX + (i * (segW + segGap));
+            float segRight = segLeft + segW;
+            segmentRect.set(segLeft, topY, segRight, bottomY);
+
+            int color;
+            if (i >= 12) {
+                color = COLOR_CLIP;
+            } else if (i >= 9) {
+                color = COLOR_WARN;
+            } else {
+                color = COLOR_NORMAL;
+            }
+
+            if (i < (int) activeSegments) {
+                segmentFillPaint.setColor(color);
+                canvas.drawRect(segmentRect, segmentFillPaint);
+            } else if (i == (int) activeSegments && (activeSegments - (int) activeSegments) > 0.2f) {
+                segmentFillPaint.setColor(color);
+                float partialW = segW * (activeSegments - (int) activeSegments);
+                canvas.drawRect(segLeft, topY, segLeft + partialW, bottomY, segmentFillPaint);
+            } else {
+                canvas.drawRect(segmentRect, segmentEmptyPaint);
+            }
+        }
+
+        // Peak Hold Tick Mark
+        int peakSeg = Math.min(NUM_SEGMENTS - 1, (int) (peak * NUM_SEGMENTS));
+        if (peakSeg > 0 && !isMuted) {
+            float peakLeft = startX + (peakSeg * (segW + segGap)) + segW - dpToPx(1.5f);
+            float peakRight = peakLeft + dpToPx(1.5f);
+            canvas.drawRect(peakLeft, topY, peakRight, bottomY, peakPaint);
         }
     }
 

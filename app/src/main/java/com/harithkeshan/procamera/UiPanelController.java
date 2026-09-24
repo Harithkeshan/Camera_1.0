@@ -138,96 +138,62 @@ public class UiPanelController {
     }
 
     public void showDeepSettingsDialog() {
-        boolean isLandscape = (Math.abs(currentUiRotation) == 90f);
-        Dialog dialog;
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_deep_settings, null);
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
 
-        if (isLandscape) {
-            dialog = new Dialog(context, R.style.TransparentBottomSheetDialog);
-            dialog.setContentView(dialogView);
+        BottomSheetDialog dialog = new BottomSheetDialog(context, R.style.TransparentBottomSheetDialog);
+        dialog.setContentView(dialogView);
 
-            int portraitWidth = Math.min(displayMetrics.widthPixels, displayMetrics.heightPixels);
-            int visualWidth = Math.min(portraitWidth, dpToPx(380));
-            int visualHeight = (int) (portraitWidth * 0.88f);
+        int screenHeight = displayMetrics.heightPixels;
+        View bottomSheetInternal = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (bottomSheetInternal != null) {
+            bottomSheetInternal.setBackground(new ColorDrawable(Color.TRANSPARENT));
+            ViewGroup.LayoutParams layoutParams = bottomSheetInternal.getLayoutParams();
+            layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            bottomSheetInternal.setLayoutParams(layoutParams);
 
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                window.setGravity(Gravity.CENTER);
-            }
+            BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheetInternal);
 
-            ViewGroup.LayoutParams lp = dialogView.getLayoutParams();
-            if (lp == null) {
-                lp = new ViewGroup.LayoutParams(visualHeight, visualWidth);
-            } else {
-                lp.width = visualHeight;
-                lp.height = visualWidth;
-            }
-            dialogView.setLayoutParams(lp);
-            dialogView.setRotation(currentUiRotation);
+            // 2-Stage Sheet: Stage 1 = 60% Screen Height, Stage 2 = Full Screen (95%)
+            int initialPeekHeight = (int) (screenHeight * 0.60f);
+            behavior.setPeekHeight(initialPeekHeight, true);
+            behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+            behavior.setFitToContents(false);
+            behavior.setExpandedOffset((int) (screenHeight * 0.05f)); // 5% top margin for edge-to-edge feel
+            behavior.setHideable(true);
+            behavior.setSkipCollapsed(false);
 
+            // Drag handle touch helper for intuitive Up/Down gesture swipes
             View dragHandleContainer = dialogView.findViewById(R.id.dragHandleContainer);
             if (dragHandleContainer != null) {
-                dragHandleContainer.setVisibility(View.GONE);
-            }
-        } else {
-            BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(context, R.style.TransparentBottomSheetDialog);
-            bottomSheetDialog.setContentView(dialogView);
-            dialog = bottomSheetDialog;
-
-            int screenHeight = displayMetrics.heightPixels;
-            View bottomSheetInternal = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (bottomSheetInternal != null) {
-                bottomSheetInternal.setBackground(new ColorDrawable(Color.TRANSPARENT));
-                ViewGroup.LayoutParams layoutParams = bottomSheetInternal.getLayoutParams();
-                layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
-                bottomSheetInternal.setLayoutParams(layoutParams);
-
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheetInternal);
-
-                // 2-Stage Sheet: Stage 1 = 60% Screen Height, Stage 2 = Full Screen (95%)
-                int initialPeekHeight = (int) (screenHeight * 0.60f);
-                behavior.setPeekHeight(initialPeekHeight, true);
-                behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
-                behavior.setFitToContents(false);
-                behavior.setExpandedOffset((int) (screenHeight * 0.05f)); // 5% top margin for edge-to-edge feel
-                behavior.setHideable(true);
-                behavior.setSkipCollapsed(false);
-
-                // Drag handle touch helper for intuitive Up/Down gesture swipes
-                View dragHandleContainer = dialogView.findViewById(R.id.dragHandleContainer);
-                if (dragHandleContainer != null) {
-                    dragHandleContainer.setOnTouchListener(new View.OnTouchListener() {
-                        private float startY;
-                        @Override
-                        public boolean onTouch(View v, MotionEvent event) {
-                            switch (event.getAction()) {
-                                case MotionEvent.ACTION_DOWN:
-                                    startY = event.getRawY();
+                dragHandleContainer.setOnTouchListener(new View.OnTouchListener() {
+                    private float startY;
+                    @Override
+                    public boolean onTouch(View v, MotionEvent event) {
+                        switch (event.getAction()) {
+                            case MotionEvent.ACTION_DOWN:
+                                startY = event.getRawY();
+                                return true;
+                            case MotionEvent.ACTION_UP:
+                                float deltaY = event.getRawY() - startY;
+                                if (deltaY < -60) {
+                                    // Swiped Up -> Expand to Full Screen
+                                    behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
                                     return true;
-                                case MotionEvent.ACTION_UP:
-                                    float deltaY = event.getRawY() - startY;
-                                    if (deltaY < -60) {
-                                        // Swiped Up -> Expand to Full Screen
-                                        behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-                                        return true;
-                                    } else if (deltaY > 60) {
-                                        // Swiped Down
-                                        if (behavior.getState() == BottomSheetBehavior.STATE_EXPANDED) {
-                                            behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
-                                        } else {
-                                            bottomSheetDialog.dismiss();
-                                        }
-                                        return true;
+                                } else if (deltaY > 60) {
+                                    // Swiped Down
+                                    if (behavior.getState() == BottomSheetBehavior.STATE_EXPANDED) {
+                                        behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+                                    } else {
+                                        dialog.dismiss();
                                     }
                                     return true;
-                            }
-                            return false;
+                                }
+                                return true;
                         }
-                    });
-                }
+                        return false;
+                    }
+                });
             }
         }
 
@@ -259,7 +225,12 @@ public class UiPanelController {
         );
 
         // 2. Video Bitrate Row
-        String[] bitrateOptions = new String[]{"Standard (25 Mbps)", "High (50 Mbps)", "Cinema Pro (100 Mbps)"};
+        String[] bitrateOptions;
+        if (capabilityManager != null && capabilityManager.isFrontCamera()) {
+            bitrateOptions = new String[]{"Standard (25 Mbps)", "High (50 Mbps)", "Cinema Pro (100 Mbps) [Unsupported]"};
+        } else {
+            bitrateOptions = new String[]{"Standard (25 Mbps)", "High (50 Mbps)", "Cinema Pro (100 Mbps)"};
+        }
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -334,7 +305,14 @@ public class UiPanelController {
         );
 
         // 4. Sensor Noise Reduction Row
-        String[] nrOptions = new String[]{"Minimal (Film Grain)", "Balanced (Fast)", "Cinema Denoise (HQ)"};
+        List<String> nrList = new ArrayList<>();
+        nrList.add((capabilityManager != null && !capabilityManager.supportsNoiseReductionMode(CameraController.NoiseReductionMode.MINIMAL))
+                ? "Minimal (Film Grain) [Unsupported]" : "Minimal (Film Grain)");
+        nrList.add((capabilityManager != null && !capabilityManager.supportsNoiseReductionMode(CameraController.NoiseReductionMode.FAST))
+                ? "Balanced (Fast) [Unsupported]" : "Balanced (Fast)");
+        nrList.add((capabilityManager != null && !capabilityManager.supportsNoiseReductionMode(CameraController.NoiseReductionMode.HIGH_QUALITY))
+                ? "Cinema Denoise (HQ) [Unsupported]" : "Cinema Denoise (HQ)");
+        String[] nrOptions = nrList.toArray(new String[0]);
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -361,7 +339,14 @@ public class UiPanelController {
         );
 
         // 5. Edge Sharpening & Anti-Moiré Row
-        String[] edgeOptions = new String[]{"Cinematic Soft (Anti-Moiré)", "Natural (Fast)", "Sharp (HQ)"};
+        List<String> edgeList = new ArrayList<>();
+        edgeList.add((capabilityManager != null && !capabilityManager.supportsEdgeMode(CameraController.EdgeMode.CINEMATIC_SOFT))
+                ? "Cinematic Soft (Anti-Moiré) [Unsupported]" : "Cinematic Soft (Anti-Moiré)");
+        edgeList.add((capabilityManager != null && !capabilityManager.supportsEdgeMode(CameraController.EdgeMode.NATURAL))
+                ? "Natural (Fast) [Unsupported]" : "Natural (Fast)");
+        edgeList.add((capabilityManager != null && !capabilityManager.supportsEdgeMode(CameraController.EdgeMode.SHARP))
+                ? "Sharp (HQ) [Unsupported]" : "Sharp (HQ)");
+        String[] edgeOptions = edgeList.toArray(new String[0]);
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -381,7 +366,16 @@ public class UiPanelController {
         );
 
         // 6. Anti-Banding (Anti-Flicker) Row
-        String[] abOptions = new String[]{"Auto (Flicker Detect)", "50 Hz (India/UK/EU)", "60 Hz (US/Americas)", "OFF"};
+        List<String> abList = new ArrayList<>();
+        abList.add((capabilityManager != null && !capabilityManager.supportsAntibandingMode(CameraController.AntibandingMode.AUTO))
+                ? "Auto (Flicker Detect) [Unsupported]" : "Auto (Flicker Detect)");
+        abList.add((capabilityManager != null && !capabilityManager.supportsAntibandingMode(CameraController.AntibandingMode.HZ_50))
+                ? "50 Hz (India/UK/EU) [Unsupported]" : "50 Hz (India/UK/EU)");
+        abList.add((capabilityManager != null && !capabilityManager.supportsAntibandingMode(CameraController.AntibandingMode.HZ_60))
+                ? "60 Hz (US/Americas) [Unsupported]" : "60 Hz (US/Americas)");
+        abList.add((capabilityManager != null && !capabilityManager.supportsAntibandingMode(CameraController.AntibandingMode.OFF))
+                ? "OFF [Unsupported]" : "OFF");
+        String[] abOptions = abList.toArray(new String[0]);
         setupExpandableRow(
                 settingsContainer,
                 allTrays,
@@ -521,6 +515,17 @@ public class UiPanelController {
         final int[] selectedIndexHolder = new int[]{Math.max(0, initialSelectedIdx)};
         int activeIdx = selectedIndexHolder[0];
 
+        // Ensure activeIdx is not an unsupported option if possible
+        if (activeIdx < options.length && options[activeIdx].contains("[Unsupported]")) {
+            for (int k = 0; k < options.length; k++) {
+                if (!options[k].contains("[Unsupported]")) {
+                    selectedIndexHolder[0] = k;
+                    activeIdx = k;
+                    break;
+                }
+            }
+        }
+
         tvValue.setText(options[activeIdx]);
         if (customColors != null && activeIdx < customColors.length) {
             tvValue.setTextColor(customColors[activeIdx]);
@@ -550,31 +555,42 @@ public class UiPanelController {
             }
             chip.setLayoutParams(lp);
 
-            updateChipVisual(chip, index == activeIdx, customColors != null ? customColors[index] : -1);
+            boolean isUnsupported = options[i].contains("[Unsupported]");
+            if (isUnsupported) {
+                chip.setBackgroundResource(R.drawable.bg_option_chip_unselected);
+                chip.setTextColor(Color.parseColor("#4DFFFFFF"));
+                chip.setClickable(false);
+                chip.setFocusable(false);
+                chip.setAlpha(0.4f);
+            } else {
+                updateChipVisual(chip, index == activeIdx, customColors != null ? customColors[index] : -1);
 
-            chip.setOnClickListener(v -> {
-                HapticFeedbackManager.getInstance(context).performDialTick(v);
-                selectedIndexHolder[0] = index;
-                tvValue.setText(options[index]);
-                if (customColors != null && index < customColors.length) {
-                    tvValue.setTextColor(customColors[index]);
-                }
-
-                // Update all chips visual state
-                for (int j = 0; j < chipViews.size(); j++) {
-                    updateChipVisual(chipViews.get(j), j == index, customColors != null ? customColors[j] : -1);
-                }
-
-                callback.onSelected(index, options[index]);
-
-                // Auto-collapse after brief feedback
-                scrollTray.postDelayed(() -> {
-                    if (scrollTray.getVisibility() == View.VISIBLE && rootContainer != null) {
-                        TransitionManager.beginDelayedTransition(rootContainer);
-                        scrollTray.setVisibility(View.GONE);
+                chip.setOnClickListener(v -> {
+                    HapticFeedbackManager.getInstance(context).performDialTick(v);
+                    selectedIndexHolder[0] = index;
+                    tvValue.setText(options[index]);
+                    if (customColors != null && index < customColors.length) {
+                        tvValue.setTextColor(customColors[index]);
                     }
-                }, 350);
-            });
+
+                    // Update all chips visual state
+                    for (int j = 0; j < chipViews.size(); j++) {
+                        if (!options[j].contains("[Unsupported]")) {
+                            updateChipVisual(chipViews.get(j), j == index, customColors != null ? customColors[j] : -1);
+                        }
+                    }
+
+                    callback.onSelected(index, options[index]);
+
+                    // Auto-collapse after brief feedback
+                    scrollTray.postDelayed(() -> {
+                        if (scrollTray.getVisibility() == View.VISIBLE && rootContainer != null) {
+                            TransitionManager.beginDelayedTransition(rootContainer);
+                            scrollTray.setVisibility(View.GONE);
+                        }
+                    }, 350);
+                });
+            }
 
             chipViews.add(chip);
             chipGroup.addView(chip);
@@ -619,7 +635,14 @@ public class UiPanelController {
     private int findOptionIndex(String[] options, String target) {
         if (options == null || target == null) return 0;
         for (int i = 0; i < options.length; i++) {
-            if (options[i].equalsIgnoreCase(target) || target.contains(options[i]) || options[i].contains(target)) {
+            if (!options[i].contains("[Unsupported]")) {
+                if (options[i].equalsIgnoreCase(target) || target.contains(options[i]) || options[i].contains(target)) {
+                    return i;
+                }
+            }
+        }
+        for (int i = 0; i < options.length; i++) {
+            if (!options[i].contains("[Unsupported]")) {
                 return i;
             }
         }

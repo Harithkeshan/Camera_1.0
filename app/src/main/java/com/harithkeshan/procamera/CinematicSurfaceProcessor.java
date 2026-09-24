@@ -245,6 +245,7 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
                 EGL14.EGL_BLUE_SIZE, 8,
                 EGL14.EGL_ALPHA_SIZE, 8,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
                 0x3142 /* EGL_RECORDABLE_ANDROID */, 1,
                 EGL14.EGL_NONE
         };
@@ -252,6 +253,18 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
         EGLConfig[] configs = new EGLConfig[1];
         int[] numConfigs = new int[1];
         EGL14.eglChooseConfig(eglDisplay, configAttribs, 0, configs, 0, 1, numConfigs, 0);
+        if (numConfigs[0] == 0 || configs[0] == null) {
+            int[] fallbackAttribs = {
+                    EGL14.EGL_RED_SIZE, 8,
+                    EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_NONE
+            };
+            EGL14.eglChooseConfig(eglDisplay, fallbackAttribs, 0, configs, 0, 1, numConfigs, 0);
+        }
         eglConfig = configs[0];
 
         int[] contextAttribs = {
@@ -320,6 +333,11 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
 
             int[] surfaceAttribs = { EGL14.EGL_NONE };
             EGLSurface eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, surface, surfaceAttribs, 0);
+            if (eglSurface == EGL14.EGL_NO_SURFACE) {
+                int err = EGL14.eglGetError();
+                Log.e(TAG, "eglCreateWindowSurface failed with error: 0x" + Integer.toHexString(err));
+                return;
+            }
             OutputTarget target = new OutputTarget(output, output.getTargets(), output.getSize(), eglSurface);
             outputTargets.add(target);
             Log.d(TAG, "Added SurfaceOutput target. Type: " + output.getTargets() + ", Size: " + output.getSize() + ", Active count: " + outputTargets.size());
@@ -352,6 +370,11 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
         }
 
         try {
+            OutputTarget firstTarget = outputTargets.get(0);
+            if (firstTarget.eglSurface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglMakeCurrent(eglDisplay, firstTarget.eglSurface, firstTarget.eglSurface, eglContext);
+            }
+
             inputSurfaceTexture.updateTexImage();
             inputSurfaceTexture.getTransformMatrix(texMatrix);
             long timestamp = inputSurfaceTexture.getTimestamp();
@@ -369,7 +392,7 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
 
             // 2. Upload pending 3D LUT strip if changed
             if (hasNewLut) {
-                if (activeLutData != null) {
+                if (activeLutData != null && activeLutData.stripBuffer != null) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId);
                     GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1);
@@ -415,7 +438,7 @@ public class CinematicSurfaceProcessor implements SurfaceProcessor {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId);
             GLES20.glUniform1i(uLutTex, 2);
-            GLES20.glUniform1f(uLutSize, (float) currentLoadedLutSize);
+            GLES20.glUniform1f(uLutSize, currentLoadedLutSize > 0 ? (float) currentLoadedLutSize : 33.0f);
             GLES20.glUniform1f(uLutIntensity, activeLutIntensity);
             GLES20.glUniform1i(uLutEnabled, lutEnabled ? 1 : 0);
 

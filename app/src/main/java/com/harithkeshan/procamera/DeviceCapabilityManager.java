@@ -1,6 +1,7 @@
 package com.harithkeshan.procamera;
 
 import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
@@ -45,6 +46,9 @@ public class DeviceCapabilityManager {
 
     private final List<String> supportedResolutions = new ArrayList<>();
     private final List<String> supportedFramerates = new ArrayList<>();
+    private final List<Integer> supportedNoiseReductionModes = new ArrayList<>();
+    private final List<Integer> supportedEdgeModes = new ArrayList<>();
+    private final List<Integer> supportedAntibandingModes = new ArrayList<>();
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void updateCapabilities(@NonNull CameraInfo cameraInfo, boolean isFront, boolean hasPhysicalUltraWide, boolean hasPhysicalTelephoto) {
@@ -251,6 +255,33 @@ public class DeviceCapabilityManager {
             this.supportsOIS = hasOis;
             this.supportsVideoStabilization = this.supportsEIS || this.supportsOIS;
 
+            // Noise Reduction Modes
+            supportedNoiseReductionModes.clear();
+            int[] nr = c2Info.getCameraCharacteristic(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES);
+            if (nr != null) {
+                for (int m : nr) supportedNoiseReductionModes.add(m);
+            }
+
+            // Edge Modes
+            supportedEdgeModes.clear();
+            int[] edge = c2Info.getCameraCharacteristic(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES);
+            if (edge != null) {
+                for (int m : edge) supportedEdgeModes.add(m);
+            }
+
+            // Antibanding Modes
+            supportedAntibandingModes.clear();
+            int[] ab = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES);
+            if (ab != null) {
+                for (int m : ab) supportedAntibandingModes.add(m);
+            }
+
+            Log.d("DeviceCapabilityManager", "Probed hardware: HEVC=" + supportsHevc
+                    + ", 10-bit HDR=" + supports10BitHdr
+                    + ", NR modes=" + supportedNoiseReductionModes
+                    + ", Edge modes=" + supportedEdgeModes
+                    + ", Anti-banding modes=" + supportedAntibandingModes);
+
         } catch (Exception e) {
             this.is60FpsSupported = !isFront;
             this.is120FpsSupported = false;
@@ -262,7 +293,46 @@ public class DeviceCapabilityManager {
             this.supportsRaw = false;
             this.supportsHevc = false;
             this.supports10BitHdr = false;
+            supportedNoiseReductionModes.clear();
+            supportedEdgeModes.clear();
+            supportedAntibandingModes.clear();
         }
+    }
+
+    public boolean supportsNoiseReductionMode(CameraController.NoiseReductionMode mode) {
+        if (isFrontCamera && mode == CameraController.NoiseReductionMode.MINIMAL) return false;
+        if (supportedNoiseReductionModes.isEmpty()) return true;
+        int target = CaptureRequest.NOISE_REDUCTION_MODE_FAST;
+        if (mode == CameraController.NoiseReductionMode.MINIMAL) {
+            target = CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL;
+        } else if (mode == CameraController.NoiseReductionMode.HIGH_QUALITY) {
+            target = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY;
+        }
+        return supportedNoiseReductionModes.contains(target);
+    }
+
+    public boolean supportsEdgeMode(CameraController.EdgeMode mode) {
+        if (supportedEdgeModes.isEmpty()) return true;
+        int target = CaptureRequest.EDGE_MODE_FAST;
+        if (mode == CameraController.EdgeMode.CINEMATIC_SOFT) {
+            target = CaptureRequest.EDGE_MODE_OFF;
+        } else if (mode == CameraController.EdgeMode.SHARP) {
+            target = CaptureRequest.EDGE_MODE_HIGH_QUALITY;
+        }
+        return supportedEdgeModes.contains(target);
+    }
+
+    public boolean supportsAntibandingMode(CameraController.AntibandingMode mode) {
+        if (supportedAntibandingModes.isEmpty()) return true;
+        int target = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO;
+        if (mode == CameraController.AntibandingMode.HZ_50) {
+            target = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ;
+        } else if (mode == CameraController.AntibandingMode.HZ_60) {
+            target = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ;
+        } else if (mode == CameraController.AntibandingMode.OFF) {
+            target = CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF;
+        }
+        return supportedAntibandingModes.contains(target);
     }
 
     public boolean isFrontCamera() { return isFrontCamera; }
@@ -282,7 +352,7 @@ public class DeviceCapabilityManager {
     public boolean isRawSupported() { return supportsRaw; }
     public boolean isRawCaptureSupported() { return supportsRaw && !isFrontCamera; }
     public boolean supportsHevc() { return supportsHevc; }
-    public boolean supports10BitHdr() { return supports10BitHdr; }
+    public boolean supports10BitHdr() { return supports10BitHdr && !isFrontCamera; }
     public boolean hasUltraWide() { return hasUltraWide; }
     public boolean hasTelephoto() { return hasTelephoto; }
     public float getMinZoomRatio() { return minZoomRatio; }

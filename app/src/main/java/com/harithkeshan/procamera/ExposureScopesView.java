@@ -48,6 +48,8 @@ public class ExposureScopesView extends View {
     private final Paint lumaFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Paint waveTracePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint unavailablePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint unavailableTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     // Reusable geometry to eliminate onDraw GC
     private final RectF boundsRect = new RectF();
@@ -134,6 +136,14 @@ public class ExposureScopesView extends View {
         waveTracePaint.setColor(0xCC00FF66); // Broadcast phosphor green
         waveTracePaint.setStyle(Paint.Style.FILL);
 
+        // Unavailable Overlay (amber warning)
+        unavailablePaint.setColor(0xFFFF9F0A); // system amber
+        unavailablePaint.setStyle(Paint.Style.FILL);
+
+        unavailableTextPaint.setColor(0xCCFFFFFF);
+        unavailableTextPaint.setTextSize(7.5f * density);
+        unavailableTextPaint.setTextAlign(Paint.Align.CENTER);
+
         // Interactive Tap-to-Cycle Listener
         setOnClickListener(v -> cycleScopeMode());
     }
@@ -147,6 +157,11 @@ public class ExposureScopesView extends View {
         scopeData.copyFrom(data);
         if (scopeData.mode == ExposureScopesProcessor.ScopeMode.OFF) {
             setVisibility(GONE);
+        } else if (scopeData.isUnavailable()) {
+            // Show the widget but draw an explanation instead of scope data
+            setVisibility(VISIBLE);
+            updateViewDimensions(scopeData.mode);
+            postInvalidate();
         } else {
             setVisibility(VISIBLE);
             postInvalidate();
@@ -238,6 +253,12 @@ public class ExposureScopesView extends View {
         // 1. Draw Glass Background & Border
         canvas.drawRoundRect(boundsRect, radius, radius, bgPaint);
         canvas.drawRoundRect(boundsRect, radius, radius, borderPaint);
+
+        // If hardware can't provide 8-bit YUV here, show a friendly explanation
+        if (scopeData.isUnavailable()) {
+            drawUnavailable(canvas, w, h);
+            return;
+        }
 
         // 2. Draw Header Label
         float headerPaddingX = 8f * density;
@@ -368,5 +389,36 @@ public class ExposureScopesView extends View {
 
         path.lineTo(r.right, r.bottom);
         path.close();
+    }
+
+    /**
+     * Draws a compact amber warning badge explaining why scope data is unavailable.
+     * Keeps the glass pill visible so the user knows the feature is active but blocked.
+     */
+    private void drawUnavailable(Canvas canvas, float w, float h) {
+        float cx = w / 2f;
+
+        // Small amber warning dot at top-left corner area
+        float dotR = 3.5f * density;
+        float dotX = 8f * density + dotR;
+        float dotY = 9f * density;
+        canvas.drawCircle(dotX, dotY, dotR, unavailablePaint);
+
+        // Header: "SCOPE" label in amber to signal warning state
+        Paint warnHeaderPaint = new Paint(textPaint);
+        warnHeaderPaint.setColor(0xFFFF9F0A);
+        canvas.drawText("SCOPE", dotX + dotR + 4f * density, 13f * density, warnHeaderPaint);
+
+        // Centred reason message — split on \n
+        String reason = scopeData.unavailableReason != null
+                ? scopeData.unavailableReason
+                : "Unavailable";
+        String[] lines = reason.split("\n");
+        float lineH = unavailableTextPaint.getTextSize() * 1.35f;
+        float totalH = lines.length * lineH;
+        float startY = (h + totalH) / 2f - (lines.length - 1) * lineH / 2f - lineH * 0.15f;
+        for (int i = 0; i < lines.length; i++) {
+            canvas.drawText(lines[i], cx, startY + i * lineH, unavailableTextPaint);
+        }
     }
 }

@@ -42,6 +42,16 @@ public class ExposureScopesProcessor {
         public final int[][] waveDensity = new int[WAVE_COLS][WAVE_ROWS];
         public int maxWaveDensity = 1;
 
+        /**
+         * When non-null, the scope is active but cannot process frames.
+         * The view should display this reason string instead of scope data.
+         */
+        public String unavailableReason = null;
+
+        public boolean isUnavailable() {
+            return unavailableReason != null;
+        }
+
         public void reset() {
             for (int i = 0; i < 256; i++) {
                 rBins[i] = 0;
@@ -59,6 +69,7 @@ public class ExposureScopesProcessor {
                 }
             }
             maxWaveDensity = 1;
+            unavailableReason = null;
         }
 
         public void copyFrom(ScopeData other) {
@@ -70,6 +81,7 @@ public class ExposureScopesProcessor {
             this.maxHistoCount = other.maxHistoCount;
             this.hasHighlightClip = other.hasHighlightClip;
             this.hasShadowCrush = other.hasShadowCrush;
+            this.unavailableReason = other.unavailableReason;
 
             for (int c = 0; c < WAVE_COLS; c++) {
                 System.arraycopy(other.waveDensity[c], 0, this.waveDensity[c], 0, WAVE_ROWS);
@@ -83,6 +95,7 @@ public class ExposureScopesProcessor {
     }
 
     private volatile ScopeMode currentMode = ScopeMode.RGB_HISTO;
+    private volatile String unavailableReason = null; // non-null = block frame processing & show message
     private OnScopeDataListener listener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -134,11 +147,40 @@ public class ExposureScopesProcessor {
     }
 
     /**
+     * Marks scopes as unavailable with a user-visible reason (e.g. "Scopes unavailable in 10-bit mode").
+     * Frame processing is blocked; the listener is notified immediately so the view can show the message.
+     */
+    public void setUnavailable(String reason) {
+        this.unavailableReason = reason;
+        if (listener != null) {
+            mainHandler.post(() -> {
+                workerData.reset();
+                workerData.mode = currentMode;
+                workerData.unavailableReason = reason;
+                publishData.copyFrom(workerData);
+                if (listener != null) listener.onScopeDataUpdated(publishData);
+            });
+        }
+    }
+
+    /**
+     * Clears the unavailable state; normal frame processing resumes.
+     */
+    public void clearUnavailable() {
+        this.unavailableReason = null;
+    }
+
+    public boolean isUnavailable() {
+        return unavailableReason != null;
+    }
+
+    /**
      * Non-blocking analyzer call on the camera background analysis thread.
      */
     public void processImage(@NonNull ImageProxy imageProxy) {
         ScopeMode mode = currentMode;
         if (mode == ScopeMode.OFF || listener == null) return;
+        if (unavailableReason != null) return; // blocked: hardware doesn't support 8-bit analysis here
 
         long now = SystemClock.uptimeMillis();
         if (now - lastProcessTime < MIN_PROCESS_INTERVAL_MS || isProcessing) {
@@ -178,6 +220,10 @@ public class ExposureScopesProcessor {
             final int rows = ScopeData.WAVE_ROWS;
 
             // Absolute indexed buffer reads: doesn't mutate buffer.position()
+            int yCap = yBuffer.capacity();
+            int uCap = uBuffer.capacity();
+            int vCap = vBuffer.capacity();
+
             for (int y = 0; y < height; y += SUBSAMPLE_STEP) {
                 int yRowOffset = y * yRowStride;
                 int uvRowOffset = (y / 2) * uRowStride;
@@ -185,6 +231,7 @@ public class ExposureScopesProcessor {
 
                 for (int x = 0; x < width; x += SUBSAMPLE_STEP) {
                     int yIndex = yRowOffset + x;
+                    if (yIndex >= yCap) continue;
                     int yVal = yBuffer.get(yIndex) & 0xFF;
 
                     sampledPixels++;
@@ -207,6 +254,8 @@ public class ExposureScopesProcessor {
                         int uvColOffset = (x / 2);
                         int uIndex = uvRowOffset + (uvColOffset * uPixelStride);
                         int vIndex = vRowOffset + (uvColOffset * vPixelStride);
+
+                        if (uIndex >= uCap || vIndex >= vCap) continue;
 
                         int uVal = (uBuffer.get(uIndex) & 0xFF) - 128;
                         int vVal = (vBuffer.get(vIndex) & 0xFF) - 128;
@@ -270,8 +319,8 @@ public class ExposureScopesProcessor {
                 }
             });
 
-        } catch (Exception ignored) {
-            // Non-fatal frame drop
+        } catch (Exception e) {
+            android.util.Log.e("ExposureScopesProcessor", "Error processing scopes", e);
         } finally {
             isProcessing = false;
         }

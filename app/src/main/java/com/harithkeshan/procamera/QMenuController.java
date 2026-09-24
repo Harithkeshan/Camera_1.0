@@ -68,7 +68,6 @@ public class QMenuController {
     private final OnSettingChangeListener listener;
 
     private Mode currentMode = Mode.VIDEO;
-    private float currentUiRotation = 0f;
     private final Map<Mode, List<TileConfig>> modeConfigurations = new HashMap<>();
 
     public QMenuController(Context context, View qmenuRootView, OnSettingChangeListener listener) {
@@ -272,6 +271,10 @@ public class QMenuController {
         }
     }
 
+    public List<TileConfig> getTilesForMode(Mode mode) {
+        return modeConfigurations.get(mode);
+    }
+
     public TileConfig getTile(Mode mode, String settingId) {
         List<TileConfig> list = modeConfigurations.get(mode);
         if (list != null) {
@@ -473,13 +476,12 @@ public class QMenuController {
         List<TileConfig> allTiles = modeConfigurations.get(newMode);
         if (allTiles == null) return;
 
-        boolean isLandscape = (Math.abs(currentUiRotation) == 90f);
-        int columns = isLandscape ? 4 : 3;
+        int columns = 3;
         int rows = 2;
         int tilesPerPage = columns * rows;
 
         if (viewPager != null) {
-            viewPager.setOrientation(isLandscape ? ViewPager2.ORIENTATION_VERTICAL : ViewPager2.ORIENTATION_HORIZONTAL);
+            viewPager.setOrientation(ViewPager2.ORIENTATION_HORIZONTAL);
         }
 
         List<List<TileConfig>> pages = new ArrayList<>();
@@ -504,43 +506,6 @@ public class QMenuController {
 
     public boolean isVisible() {
         return qmenuRootView.getVisibility() == View.VISIBLE;
-    }
-
-    public void setUiRotation(float rotation) {
-        boolean wasLandscape = (Math.abs(this.currentUiRotation) == 90f);
-        boolean nowLandscape = (Math.abs(rotation) == 90f);
-        this.currentUiRotation = rotation;
-
-        if (wasLandscape != nowLandscape) {
-            updateMode(this.currentMode);
-        } else {
-            animateTileRotation(rotation);
-        }
-    }
-
-    private void animateTileRotation(float rotation) {
-        if (viewPager == null) return;
-        for (int p = 0; p < viewPager.getChildCount(); p++) {
-            View child = viewPager.getChildAt(p);
-            if (child instanceof RecyclerView) {
-                RecyclerView rv = (RecyclerView) child;
-                for (int i = 0; i < rv.getChildCount(); i++) {
-                    View pageRoot = rv.getChildAt(i);
-                    GridLayout grid = pageRoot.findViewById(R.id.gridPageRoot);
-                    if (grid != null) {
-                        for (int t = 0; t < grid.getChildCount(); t++) {
-                            View tile = grid.getChildAt(t);
-                            View icon = tile.findViewById(R.id.tileIcon);
-                            View value = tile.findViewById(R.id.tileValue);
-                            View label = tile.findViewById(R.id.tileLabel);
-                            if (icon != null) icon.animate().rotation(rotation).setDuration(240).start();
-                            if (value != null) value.animate().rotation(rotation).setDuration(240).start();
-                            if (label != null) label.animate().rotation(rotation).setDuration(240).start();
-                        }
-                    }
-                }
-            }
-        }
     }
 
     public void toggle() {
@@ -764,11 +729,6 @@ public class QMenuController {
                         icon.setImageResource(config.iconRes);
                         value.setText(config.currentValue);
                         label.setText(config.label);
-
-                        icon.setRotation(currentUiRotation);
-                        value.setRotation(currentUiRotation);
-                        label.setRotation(currentUiRotation);
-
                         GridLayout.LayoutParams params = new GridLayout.LayoutParams();
                         params.width = 0;
                         params.height = 0;
