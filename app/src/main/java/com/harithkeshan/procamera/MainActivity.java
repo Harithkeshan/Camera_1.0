@@ -505,6 +505,8 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 Toast.makeText(MainActivity.this, "Color: " + depth, Toast.LENGTH_SHORT).show();
             }
 
+
+
             @Override
             public void onNoiseReductionChanged(CameraController.NoiseReductionMode mode, String modeName) {
                 if (cameraController != null) {
@@ -1702,10 +1704,24 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                 }
                 break;
             case "ois":
+                DeviceCapabilityManager caps = (cameraController != null) ? cameraController.getCapabilityManager() : null;
                 if (newValue.contains("OFF")) {
                     currentStabilizationMode = CameraController.StabilizationMode.OFF;
+                    Toast.makeText(this, "Stabilization: OFF (Full Sensor FOV)", Toast.LENGTH_SHORT).show();
+                } else if (newValue.contains("OIS")) {
+                    currentStabilizationMode = CameraController.StabilizationMode.OIS;
+                    Toast.makeText(this, "Optical OIS Active (Hardware Lens Stabilized, 0% Crop)", Toast.LENGTH_SHORT).show();
+                } else if (newValue.contains("EIS")) {
+                    currentStabilizationMode = CameraController.StabilizationMode.EIS;
+                    boolean hasPreviewEis = (caps != null && caps.supportsPreviewEIS());
+                    if (hasPreviewEis) {
+                        Toast.makeText(this, "EIS Active: Live Preview & Recording Stabilized (10-15% Crop)", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, "EIS Active: Recorded Video Stabilized (Live Preview Crop not supported by sensor)", Toast.LENGTH_SHORT).show();
+                    }
                 } else {
                     currentStabilizationMode = CameraController.StabilizationMode.STEADY;
+                    Toast.makeText(this, "Stabilization: " + newValue, Toast.LENGTH_SHORT).show();
                 }
                 if (cameraController != null) {
                     cameraController.setStabilizationMode(currentStabilizationMode);
@@ -1970,6 +1986,10 @@ public class MainActivity extends AppCompatActivity implements RecordingControll
                     if (qMenuController != null) {
                         qMenuController.setSelectedResolution(currentResolution);
                         qMenuController.setCapabilityManager(capabilities);
+                        QMenuController.TileConfig oisTile = qMenuController.getTile(currentAppMode, "ois");
+                        if (oisTile != null) {
+                            applyQMenuSetting("ois", oisTile.currentValue);
+                        }
                     }
                     if (uiPanelController != null) {
                         uiPanelController.setCapabilityManager(capabilities);

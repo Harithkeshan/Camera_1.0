@@ -81,6 +81,8 @@ public class CameraController {
 
     public enum StabilizationMode {
         OFF,
+        OIS,
+        EIS,
         STEADY,
         ULTRA
     }
@@ -549,16 +551,54 @@ public class CameraController {
                 Camera2Interop.Extender<Preview> previewExtender = new Camera2Interop.Extender<>(previewBuilder);
                 applyCamera2Options(previewExtender);
 
-                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                if (currentStabMode != StabilizationMode.OFF) {
                     try {
-                        previewExtender.setCaptureRequestOption(
-                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-                        );
-                        previewExtender.setCaptureRequestOption(
-                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
-                        );
+                        if (currentStabMode == StabilizationMode.OIS) {
+                            previewExtender.setCaptureRequestOption(
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                            );
+                            if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                                previewExtender.setCaptureRequestOption(
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                                );
+                            }
+                        } else if (currentStabMode == StabilizationMode.EIS) {
+                            int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                                    ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                            ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                            : 2)
+                                    : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                            if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                                previewExtender.setCaptureRequestOption(
+                                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                        eisMode
+                                );
+                            }
+                            previewExtender.setCaptureRequestOption(
+                                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                            );
+                        } else {
+                            int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                                    ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                            ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                            : 2)
+                                    : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                            if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                                previewExtender.setCaptureRequestOption(
+                                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                        eisMode
+                                );
+                            }
+                            if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                                previewExtender.setCaptureRequestOption(
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                                );
+                            }
+                        }
                     } catch (Exception ignored) {}
                 }
 
@@ -606,9 +646,11 @@ public class CameraController {
                     exposureScopesProcessor.clearUnavailable();
                 }
 
-                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                if (currentStabMode != StabilizationMode.OFF && currentStabMode != StabilizationMode.OIS) {
                     try {
-                        videoCaptureBuilder.setVideoStabilizationEnabled(true);
+                        if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                            videoCaptureBuilder.setVideoStabilizationEnabled(true);
+                        }
                     } catch (Exception ignored) {}
                 }
 
@@ -616,16 +658,54 @@ public class CameraController {
                         new Camera2Interop.Extender<>(videoCaptureBuilder);
                 applyCamera2Options(videoExtender);
 
-                if (!isFrontCamera && currentStabMode != StabilizationMode.OFF) {
+                if (currentStabMode != StabilizationMode.OFF) {
                     try {
-                        videoExtender.setCaptureRequestOption(
-                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-                        );
-                        videoExtender.setCaptureRequestOption(
-                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
-                        );
+                        if (currentStabMode == StabilizationMode.OIS) {
+                            videoExtender.setCaptureRequestOption(
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                            );
+                            if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                                videoExtender.setCaptureRequestOption(
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                                );
+                            }
+                        } else if (currentStabMode == StabilizationMode.EIS) {
+                            int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                                    ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                            ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                            : 2)
+                                    : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                            if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                                videoExtender.setCaptureRequestOption(
+                                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                        eisMode
+                                );
+                            }
+                            videoExtender.setCaptureRequestOption(
+                                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                            );
+                        } else {
+                            int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                                    ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                            ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                            : 2)
+                                    : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                            if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                                videoExtender.setCaptureRequestOption(
+                                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                        eisMode
+                                );
+                            }
+                            if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                                videoExtender.setCaptureRequestOption(
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                                );
+                            }
+                        }
                     } catch (Exception ignored) {}
                 }
 
@@ -991,7 +1071,7 @@ public class CameraController {
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public void setStabilizationMode(StabilizationMode mode) {
         this.currentStabilizationMode = mode;
-        if (cameraControl != null && !isFrontCamera) {
+        if (cameraControl != null) {
             Camera2CameraControl camera2CameraControl = Camera2CameraControl.from(cameraControl);
             CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder();
             if (mode == StabilizationMode.OFF) {
@@ -1003,15 +1083,56 @@ public class CameraController {
                         CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                         CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
                 );
-            } else {
+            } else if (mode == StabilizationMode.OIS) {
                 builder.setCaptureRequestOption(
                         CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
                 );
+                if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                    builder.setCaptureRequestOption(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                    );
+                } else {
+                    builder.setCaptureRequestOption(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                    );
+                }
+            } else if (mode == StabilizationMode.EIS) {
+                int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                        ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                : 2)
+                        : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                    builder.setCaptureRequestOption(
+                            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                            eisMode
+                    );
+                }
                 builder.setCaptureRequestOption(
                         CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
                 );
+            } else {
+                int eisMode = (capabilityManager != null && capabilityManager.supportsPreviewEIS())
+                        ? (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                : 2)
+                        : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
+                if (capabilityManager == null || capabilityManager.supportsEIS()) {
+                    builder.setCaptureRequestOption(
+                            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                            eisMode
+                    );
+                }
+                if (!isFrontCamera && capabilityManager != null && capabilityManager.supportsOIS()) {
+                    builder.setCaptureRequestOption(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                    );
+                }
             }
             camera2CameraControl.addCaptureRequestOptions(builder.build());
         }

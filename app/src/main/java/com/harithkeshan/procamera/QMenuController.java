@@ -142,7 +142,7 @@ public class QMenuController {
         proTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         proTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
         proTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch ON")));
-        proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "OFF (Tripod)")));
+        proTiles.add(new TileConfig("ois", "Stabilization", R.drawable.ic_stabilization_ois, "OIS Active", List.of("OIS Active", "Standard EIS", "OFF (Tripod)")));
         proTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
         // Page 3 (Overflow from 12 tiles)
         proTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "RGB Histo", List.of("RGB Histo", "Waveform", "Luma Only", "OFF")));
@@ -166,7 +166,7 @@ public class QMenuController {
         cinemaTiles.add(new TileConfig("grid", "Grid Lines", R.drawable.ic_grid_guidelines, "Phi Grid", List.of("Phi Grid", "Rule of 3rds", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         cinemaTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
         cinemaTiles.add(new TileConfig("center_mark", "Center Mark", R.drawable.ic_center_mark, "OFF", List.of("Center ON", "OFF")));
-        cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "OFF")));
+        cinemaTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Cinema OIS", List.of("Cinema OIS", "Standard EIS", "OFF")));
         cinemaTiles.add(new TileConfig("vu_meter", "Audio VU", R.drawable.ic_vu_meter, "VU ON", List.of("VU ON", "OFF")));
         // Page 3 (Overflow from 12 tiles)
         cinemaTiles.add(new TileConfig("scope", "Scopes", R.drawable.ic_histogram, "Waveform", List.of("Waveform", "RGB Histo", "Luma Only", "OFF")));
@@ -177,7 +177,7 @@ public class QMenuController {
         slomoTiles.add(new TileConfig("res", "Resolution", R.drawable.ic_resolution_4k, "720p HD", List.of("720p HD", "1080p FHD")));
         slomoTiles.add(new TileConfig("speed", "Slo-Mo Speed", R.drawable.ic_slomo_speed, "120 FPS (4x)", List.of("120 FPS (4x)", "240 FPS (8x)", "60 FPS (2x)")));
         slomoTiles.add(new TileConfig("torch", "Torch Light", R.drawable.ic_torch, "OFF", List.of("OFF", "Torch Boost ON")));
-        slomoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Action OIS", List.of("Action OIS", "OFF")));
+        slomoTiles.add(new TileConfig("ois", "Stabilize", R.drawable.ic_stabilization_ois, "Action OIS", List.of("Action OIS", "Standard EIS", "OFF")));
         slomoTiles.add(new TileConfig("guide", "Frame Box", R.drawable.ic_frame_guide, "16:9 Cinema", List.of("16:9 Cinema", "2.39:1 Anamorphic", "4:3 Full")));
         slomoTiles.add(new TileConfig("grid", "Grid", R.drawable.ic_grid_guidelines, "Rule of 3rds", List.of("Rule of 3rds", "Phi Grid", "Fibonacci", "Golden Triangle", "Diagonal Phi", "OFF")));
         slomoTiles.add(new TileConfig("level", "Horizon Level", R.drawable.ic_horizon_gyro, "Level ON", List.of("Level ON", "OFF")));
@@ -407,33 +407,54 @@ public class QMenuController {
                 return original;
             }
             case "ois": {
-                if (!capabilityManager.supportsVideoStabilization()) {
-                    return new TileConfig(original.id, original.label, original.iconRes, "OFF (No EIS)", List.of("OFF (No Hardware EIS)"));
+                boolean hasOis = capabilityManager != null && capabilityManager.supportsOIS();
+                boolean hasEis = capabilityManager != null && capabilityManager.supportsEIS();
+                boolean hasPreviewEis = capabilityManager != null && capabilityManager.supportsPreviewEIS();
+
+                if (!hasOis && !hasEis) {
+                    return new TileConfig(original.id, original.label, original.iconRes, "OFF (Unsupported)", List.of("OFF (Hardware Unsupported)"));
                 }
-                if (!capabilityManager.supportsOIS() && capabilityManager.supportsEIS()) {
-                    List<String> eisOptions = new ArrayList<>();
-                    for (String opt : original.options) {
-                        if (opt.contains("OIS Active")) {
-                            if (!eisOptions.contains("Standard EIS")) eisOptions.add("Standard EIS");
-                        } else if (opt.contains("OIS")) {
-                            eisOptions.add(opt.replace("OIS", "EIS"));
+
+                List<String> stabOptions = new ArrayList<>();
+                for (String opt : original.options) {
+                    if (opt.contains("OIS")) {
+                        if (hasOis) {
+                            stabOptions.add(opt);
                         } else {
-                            if (!eisOptions.contains(opt)) eisOptions.add(opt);
+                            stabOptions.add(opt + " [Unsupported]");
                         }
+                    } else if (opt.contains("EIS")) {
+                        if (hasEis) {
+                            stabOptions.add(hasPreviewEis ? "Standard EIS (Live Crop)" : "Standard EIS");
+                        } else {
+                            stabOptions.add(opt + " [Unsupported]");
+                        }
+                    } else {
+                        stabOptions.add(opt);
                     }
-                    String currentVal = original.currentValue;
-                    if (currentVal.contains("OIS Active")) {
-                        currentVal = "Standard EIS";
-                    } else if (currentVal.contains("OIS")) {
-                        currentVal = currentVal.replace("OIS", "EIS");
-                    }
-                    if (!eisOptions.contains(currentVal)) {
-                        currentVal = eisOptions.get(0);
-                    }
-                    original.currentValue = currentVal;
-                    return new TileConfig(original.id, original.label, original.iconRes, currentVal, eisOptions);
                 }
-                return original;
+
+                String currentVal = original.currentValue;
+                if (currentVal != null) {
+                    currentVal = currentVal.replace(" [Unsupported]", "").trim();
+                }
+
+                if (currentVal != null && currentVal.contains("OIS") && !hasOis) {
+                    if (hasEis) {
+                        currentVal = hasPreviewEis ? "Standard EIS (Live Crop)" : "Standard EIS";
+                    } else {
+                        currentVal = original.options.get(original.options.size() - 1);
+                    }
+                } else if (currentVal != null && currentVal.contains("EIS")) {
+                    if (hasEis) {
+                        currentVal = hasPreviewEis ? "Standard EIS (Live Crop)" : "Standard EIS";
+                    } else {
+                        currentVal = original.options.get(original.options.size() - 1);
+                    }
+                }
+
+                original.currentValue = currentVal;
+                return new TileConfig(original.id, original.label, original.iconRes, currentVal, stabOptions);
             }
             case "peaking": {
                 if (!capabilityManager.supportsManualFocus()) {

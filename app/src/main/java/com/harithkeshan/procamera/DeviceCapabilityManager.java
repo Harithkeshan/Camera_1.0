@@ -36,6 +36,7 @@ public class DeviceCapabilityManager {
     private boolean supportsVideoStabilization = false;
     private boolean supportsOIS = false;
     private boolean supportsEIS = false;
+    private boolean supportsPreviewEIS = false;
     private boolean supportsRaw = false;
     private boolean supportsHevc = false;
     private boolean supports10BitHdr = false;
@@ -231,16 +232,24 @@ public class DeviceCapabilityManager {
 
             // Video Stabilization (EIS / OIS)
             int[] stabModes = c2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
-            boolean hasEis = false;
+            boolean hasStandardEis = false;
+            boolean hasPreviewEis = false;
             if (stabModes != null) {
                 for (int mode : stabModes) {
                     if (mode == CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_ON) {
-                        hasEis = true;
-                        break;
+                        hasStandardEis = true;
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        if (mode == CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) {
+                            hasPreviewEis = true;
+                        }
+                    } else if (mode == 2) {
+                        hasPreviewEis = true;
                     }
                 }
             }
-            this.supportsEIS = hasEis;
+            this.supportsPreviewEIS = hasPreviewEis;
+            this.supportsEIS = hasStandardEis || hasPreviewEis;
 
             int[] oisModes = c2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
             boolean hasOis = false;
@@ -252,7 +261,7 @@ public class DeviceCapabilityManager {
                     }
                 }
             }
-            this.supportsOIS = hasOis;
+            this.supportsOIS = hasOis && !isFront;
             this.supportsVideoStabilization = this.supportsEIS || this.supportsOIS;
 
             // Noise Reduction Modes
@@ -278,6 +287,10 @@ public class DeviceCapabilityManager {
 
             Log.d("DeviceCapabilityManager", "Probed hardware: HEVC=" + supportsHevc
                     + ", 10-bit HDR=" + supports10BitHdr
+                    + ", OIS=" + supportsOIS
+                    + ", EIS=" + supportsEIS
+                    + ", PreviewEIS=" + supportsPreviewEIS
+                    + ", isFront=" + isFrontCamera
                     + ", NR modes=" + supportedNoiseReductionModes
                     + ", Edge modes=" + supportedEdgeModes
                     + ", Anti-banding modes=" + supportedAntibandingModes);
@@ -288,6 +301,7 @@ public class DeviceCapabilityManager {
             this.supportsManualSensor = !isFront;
             this.supportsManualFocus = !isFront;
             this.supportsEIS = !isFront;
+            this.supportsPreviewEIS = false;
             this.supportsOIS = false;
             this.supportsVideoStabilization = !isFront;
             this.supportsRaw = false;
@@ -347,8 +361,9 @@ public class DeviceCapabilityManager {
     public boolean supportsManualFocus() { return supportsManualFocus; }
     public float getMinimumFocusDistance() { return minimumFocusDistance; }
     public boolean supportsVideoStabilization() { return supportsVideoStabilization; }
-    public boolean supportsOIS() { return supportsOIS; }
+    public boolean supportsOIS() { return supportsOIS && !isFrontCamera; }
     public boolean supportsEIS() { return supportsEIS; }
+    public boolean supportsPreviewEIS() { return supportsPreviewEIS; }
     public boolean isRawSupported() { return supportsRaw; }
     public boolean isRawCaptureSupported() { return supportsRaw && !isFrontCamera; }
     public boolean supportsHevc() { return supportsHevc; }
