@@ -1,42 +1,56 @@
-ProCameraApp 📸
+# ProCameraApp 📸
 
-ProCameraApp is a high-performance, feature-rich Android camera application designed for creators who need professional-grade manual control and cinematic tools. Built using the modern CameraX jetpack library and ML Kit, it bridges the gap between simple point-and-shoot apps and professional cinematography tools.
+An Android camera application for creators who want manual control and cinematic tools. Built in Java with CameraX, Camera2 Interop, OpenGL ES and Google ML Kit.
 
-🚀 Key Features
+## Features
 
-🛠 Professional Manual Controls (PRO Mode)
-Manual Exposure: Independent control over ISO (100–3200) and Shutter Speed (up to 1/4000s) using the Camera2Interop API.
-Exposure Compensation: Fine-tune brightness levels with a dedicated slider.
-White Balance: Quick presets for Auto, Sunny, Cloudy, and Indoor lighting.
-Focus Lock: Tap-to-focus with a long-press feature to lock focus (Manual Focus mode) for consistent cinematic shots.
+Availability of some features depends on the device's camera hardware.
 
-🎥 Advanced Video Recording
+### Capture modes
+- **Photo:** JPEG, RAW (DNG) or RAW + JPEG, multiple aspect ratios, self timer, flash and HDR options
+- **Video:** up to 4K, 24 / 30 / 60 FPS, clips merged into one file
+- **Pro:** manual ISO, shutter speed, white balance and focus
+- **Cinema:** background blur using selfie segmentation, with 3D film LUTs
+- **Slow motion:** 60 / 120 / 240 FPS
+- **Time-lapse:** selectable interval, clip length, exposure smoothing and display dimming
 
-High Frame Rate (HFR): Supports 24, 30, 60, and 120 FPS recording at 1080p and 720p (hardware dependent).
-Time-Lapse Recording: Create stunning time-lapse videos with Fast, Normal, Slow, and Custom interval modes.
-Seamless Clip Merging: Record multiple clips back-to-back, even switching cameras; the app automatically normalizes and merges them into a single high-quality MP4 file using the EpMedia (FFmpeg) engine.
-Stabilization Engine: Toggle between Steady (OIS/EIS) and Ultra Steady modes to ensure buttery smooth footage.
-In-App Player: A specialized video player to review high-FPS footage immediately after recording.
+### Monitoring and composition
+- RGB histogram and waveform scopes
+- Focus peaking and zebra stripes
+- Grid guides (Rule of Thirds, Phi Grid, Fibonacci, Golden Triangle, Diagonal Phi)
+- Frame guides, horizon level and center mark
 
-🤖 AI & Composition Tools
+### Color, audio and stabilization
+- Film looks applied through an OpenGL ES 3D LUT pipeline
+- Internal or external / Bluetooth microphone, with an on-screen VU meter
+- OIS and EIS stabilization
 
-Smart Face Tracking: Real-time face detection via Google ML Kit that automatically prioritizes focus and exposure on subjects.
-Cinematic Overlays: Choose from various professional grids:
-Rule of Thirds
-Phi Grid & Fibonacci Spiral
-Golden Triangle & Diagonal Phi
-Horizon Leveler: Uses the device's accelerometer to provide a real-time "Straighten" guide, ensuring your shots are never tilted.
+### AI
+- Face tracking with Google ML Kit Face Detection
+- Subject separation with Google ML Kit Selfie Segmentation
 
-🎨 Modern UI/UX
+## Tech Stack
 
-Animated Panels: Smooth, slide-in settings and PRO panels to keep the viewfinder clutter-free.
-Instant Zoom: Quick-toggle buttons for 1x and 2x zoom, plus smooth pinch-to-zoom gestures.
-Dark Mode Interface: A sleek, "stealth" UI designed for low-light shooting environments.
+| Area | Technology |
+|---|---|
+| Language | Java 11 |
+| Camera | Jetpack CameraX 1.5.0, Camera2 |
+| Graphics | OpenGL ES, custom Canvas views |
+| AI/ML | Google ML Kit |
+| Media | MediaCodec, MediaMuxer, MediaRecorder |
+| UI | Material Components, ConstraintLayout |
 
-🛠 Tech Stack
+## Getting Started
 
-Language: Java
-Camera API: Jetpack CameraX + Camera2 Interop
-AI/ML: Google ML Kit (Face Detection)
-Media Processing: EpMedia (FFmpeg wrapper) for robust video processing and concatenation
-UI: ConstraintLayout, Custom Canvas Drawing, Material Design 3
+Requirements: Android Studio, Android SDK 35, and a device running Android 8.0 (API 26) or later.
+
+```bash
+git clone https://github.com/Harithkeshan/Camera_1.0.git
+cd Camera_1.0
+./gradlew assembleDebug
+./gradlew installDebug
+```
+
+## Author
+
+**Harith Keshan**
